@@ -70,7 +70,15 @@
   /* ---------------- Dữ liệu ---------------- */
   const LEVELS = () => (window.MARUGOTO && window.MARUGOTO.levels) || [];
   const levelById = id => LEVELS().find(l => l.id === id);
-  const lessonsOf = lv => lv.topics.flatMap(t => t.lessons.map(ls => ({ ...ls, topic: t, level: lv })));
+  /* Các bảng dẫn xuất (bài, từ, kanji) được tính một lần cho mỗi phiên bản dữ liệu (MARUGOTO.version tăng khi tải thêm cấp) */
+  const memoByVersion = fn => { let ver = -1, val; return () => { const v = MARUGOTO.version; if (v !== ver) { val = fn(); ver = v; } return val; }; };
+  const lessonsCache = new Map();
+  const lessonsOf = lv => {
+    const hit = lessonsCache.get(lv);
+    if (hit && hit.ver === MARUGOTO.version) return hit.list;
+    const list = lv.topics.flatMap(t => t.lessons.map(ls => ({ ...ls, topic: t, level: lv })));
+    lessonsCache.set(lv, { ver: MARUGOTO.version, list }); return list;
+  };
   const lessonKey = (lv, ls) => `${lv.id}:${ls.num}`;
   function findLesson(levelId, num) {
     const lv = levelById(levelId); if (!lv) return null;
@@ -78,21 +86,20 @@
     if (i < 0) return null;
     return { lesson: all[i], prev: all[i - 1] || null, next: all[i + 1] || null, index: i, total: all.length };
   }
-  const allLessons = () => LEVELS().flatMap(lessonsOf);
-  function allVocab(filter) {
+  const allLessons = memoByVersion(() => LEVELS().flatMap(lessonsOf));
+  const allVocabAll = memoByVersion(() => {
     const out = [];
-    for (const lv of LEVELS()) for (const t of lv.topics) for (const ls of t.lessons) {
-      if (filter && !filter(lv, t, ls)) continue;
-      for (const v of (ls.vocab || [])) out.push({ ...v, level: lv, lesson: ls, key: `${lv.id}:${ls.num}:${v.jp}` });
-    }
+    for (const lv of LEVELS()) for (const t of lv.topics) for (const ls of t.lessons)
+      for (const v of (ls.vocab || [])) out.push({ ...v, level: lv, topic: t, lesson: ls, key: `${lv.id}:${ls.num}:${v.jp}` });
     return out;
-  }
-  function allKanji() {
+  });
+  const allVocab = filter => filter ? allVocabAll().filter(e => filter(e.level, e.topic, e.lesson)) : allVocabAll();
+  const allKanji = memoByVersion(() => {
     const map = new Map();
     for (const lv of LEVELS()) for (const t of lv.topics) for (const ls of t.lessons)
       for (const k of (ls.kanji || [])) if (!map.has(k.k)) map.set(k.k, { ...k, level: lv, lesson: ls });
     return [...map.values()];
-  }
+  });
   const levelProgress = lv => { const all = lessonsOf(lv); const done = all.filter(l => store.done[lessonKey(lv, l)]).length; return { done, total: all.length, pct: all.length ? Math.round(done / all.length * 100) : 0 }; };
   const lvBadge = lv => `<span class="badge badge-level" style="background:${lv.color}">${esc(lv.code)}</span>`;
 
@@ -106,13 +113,15 @@
      LUYỆN VIẾT KANJI (dữ liệu nét: KanjiVG, CC BY-SA 3.0)
      ===================================================================== */
   const K_BOX = 109; // hệ toạ độ KanjiVG
-  function samplePath(d, n = 24) {
+  /* Lấy mẫu điểm dọc các nét: dùng một SVG ẩn cho cả chữ (mỗi chữ một lần đo bố cục thay vì mỗi nét một lần) */
+  function samplePaths(ds, n = 24) {
     const svgNS = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(svgNS, "svg"), p = document.createElementNS(svgNS, "path");
-    p.setAttribute("d", d); svg.appendChild(p); svg.style.position = "absolute"; svg.style.width = "0"; svg.style.height = "0"; document.body.appendChild(svg);
-    const L = p.getTotalLength(), pts = [];
-    for (let i = 0; i < n; i++) { const q = p.getPointAtLength(L * i / (n - 1)); pts.push([q.x, q.y]); }
-    svg.remove(); return { pts, len: L, start: pts[0] };
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.style.position = "absolute"; svg.style.width = "0"; svg.style.height = "0";
+    const els = ds.map(d => { const p = document.createElementNS(svgNS, "path"); p.setAttribute("d", d); svg.appendChild(p); return p; });
+    document.body.appendChild(svg);
+    const out = els.map(p => { const L = p.getTotalLength(), pts = []; for (let i = 0; i < n; i++) { const q = p.getPointAtLength(L * i / (n - 1)); pts.push([q.x, q.y]); } return { pts, len: L, start: pts[0] }; });
+    svg.remove(); return out;
   }
   function resample(points, n = 24) {
     if (points.length < 2) return Array.from({ length: n }, () => points[0] || [0, 0]);
@@ -157,7 +166,7 @@
     if (lv) { if (!(await need(lv.id))) return; const r = findLesson(lv.id, num); if (r) { ls = r.lesson; siblings = (ls.kanji || []).flatMap(k => kanjiChars(k.k).map(c => ({ c, k }))); const hit = siblings.find(x => x.c === ch); if (hit) info = hit.k; } }
     if (!strokes) { view.innerHTML = `<div class="card empty">Chưa có dữ liệu nét cho chữ 「${esc(ch)}」.</div>`; return; }
     const idx = siblings.findIndex(x => x.c === ch), prev = idx > 0 ? siblings[idx - 1] : null, next = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
-    const targets = strokes.map(d => samplePath(d));
+    const targets = samplePaths(strokes);
     const best = store.write[ch] || 0;
     const link = c => `#/write/${encodeURIComponent(c)}${lv ? "/" + lv.id + "/" + (ls ? ls.num : "") : ""}`;
 
@@ -212,9 +221,11 @@
     const paths2d = strokes.map(d => new Path2D(d));
     let userStrokes = [], cur = null, guided = false, guideIdx = 0, showTpl = true;
     const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+    let colLine = css("--line"), colInk = css("--ink");
+    const refreshColors = () => { colLine = css("--line"); colInk = css("--ink"); };
     function redraw() {
       ctx.clearRect(0, 0, SIZE, SIZE);
-      ctx.save(); ctx.strokeStyle = css("--line"); ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
+      ctx.save(); ctx.strokeStyle = colLine; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
       ctx.beginPath(); ctx.moveTo(SIZE / 2, 0); ctx.lineTo(SIZE / 2, SIZE); ctx.moveTo(0, SIZE / 2); ctx.lineTo(SIZE, SIZE / 2); ctx.moveTo(0, 0); ctx.lineTo(SIZE, SIZE); ctx.moveTo(SIZE, 0); ctx.lineTo(0, SIZE); ctx.stroke(); ctx.restore();
       ctx.save(); ctx.scale(scale, scale); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 6;
       paths2d.forEach((p, i) => {
@@ -222,7 +233,7 @@
         else if (showTpl) { ctx.strokeStyle = "rgba(128,128,128,.22)"; ctx.stroke(p); }
       });
       ctx.restore();
-      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 7; ctx.strokeStyle = css("--ink"); ctx.fillStyle = css("--ink");
+      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.lineWidth = 7; ctx.strokeStyle = colInk; ctx.fillStyle = colInk;
       for (const st of userStrokes.concat(cur ? [cur] : [])) {
         if (st.length < 2) { ctx.beginPath(); ctx.arc(st[0][0], st[0][1], 3, 0, Math.PI * 2); ctx.fill(); continue; }
         ctx.beginPath(); ctx.moveTo(st[0][0], st[0][1]); for (let i = 1; i < st.length; i++) ctx.lineTo(st[i][0], st[i][1]); ctx.stroke();
@@ -230,7 +241,7 @@
       ctx.restore();
     }
     const pos = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) * SIZE / r.width, (e.clientY - r.top) * SIZE / r.height]; };
-    canvas.addEventListener("pointerdown", e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); cur = [pos(e)]; redraw(); });
+    canvas.addEventListener("pointerdown", e => { e.preventDefault(); canvas.setPointerCapture(e.pointerId); refreshColors(); cur = [pos(e)]; redraw(); });
     canvas.addEventListener("pointermove", e => { if (!cur) return; cur.push(pos(e)); redraw(); });
     const endStroke = () => { if (!cur) return; const st = cur; cur = null; userStrokes.push(st); redraw(); if (guided) checkGuided(st); };
     canvas.addEventListener("pointerup", endStroke); canvas.addEventListener("pointercancel", endStroke);
@@ -743,7 +754,7 @@
   const kinfoOf = c => KI().kinfo[c] || null;
   const hvLabel = c => { const h = KI().hv[c]; return h === undefined ? "" : h === "" ? "quốc tự" : h; };
   const PART_COLORS = ["#c2362b", "#2563eb", "#15803d", "#d97706", "#7c3aed", "#0e7490"];
-  const kanjiViMap = () => new Map(allKanji().flatMap(k => kanjiChars(k.k).length === 1 ? [[k.k, k.vi]] : []));
+  const kanjiViMap = memoByVersion(() => new Map(allKanji().flatMap(k => kanjiChars(k.k).length === 1 ? [[k.k, k.vi]] : [])));
   const partMeaning = (e, map) => KI().parts[e] || (map && map.get(e)) || "";
   const readingOf = (info, c) => (info ? (info.kun || info.on || c) : c).split(/[、,/／・]/)[0].replace(/[-－.．()（）]/g, "");
   function kanjiDesc(c, map) {
@@ -763,8 +774,8 @@
     const strokes = MARUGOTO.strokes && MARUGOTO.strokes[c]; if (!strokes) return "";
     const ki = kinfoOf(c), col = new Array(strokes.length).fill("");
     if (ki && ki.g.length) ki.g.forEach(([, idx], gi) => idx.forEach(i => { col[i] = PART_COLORS[gi % PART_COLORS.length]; }));
-    const targets = strokes.map(d => samplePath(d));
     if (mini) return `<svg class="kd-mini" viewBox="0 0 ${K_BOX} ${K_BOX}" aria-hidden="true">${strokes.map((d, i) => `<path class="st" d="${esc(d)}"${col[i] ? ` style="stroke:${col[i]}"` : ""}/>`).join("")}</svg>`;
+    const targets = samplePaths(strokes);
     return `<svg class="stroke-svg kd-svg" viewBox="0 0 ${K_BOX} ${K_BOX}" aria-label="Sơ đồ nét chữ ${esc(c)}">${SVG_GRID}${strokes.map((d, i) => `<path class="st" d="${esc(d)}"${col[i] ? ` style="stroke:${col[i]}"` : ""}/>`).join("")}${targets.map((t, i) => `<text class="num" x="${(t.start[0] - 6).toFixed(1)}" y="${(t.start[1] - 2).toFixed(1)}">${i + 1}</text>`).join("")}</svg>`;
   }
   function strokeSteps(c) {
@@ -978,7 +989,8 @@
       $("#kanjiList").innerHTML = [...groups.values()].map(g => `<div class="card"><div class="row between" style="margin-bottom:12px"><h3 style="margin:0">${lvBadge(g.level)} Bài ${g.lesson.num}: <span class="jp">${esc(g.lesson.title.jp)}</span></h3><a class="small" href="#/lesson/${g.level.id}/${g.lesson.num}/kanji">Mở bài học →</a></div><div class="kanji-grid">${g.items.map(x => kanjiCard(x, g.level.id, g.lesson.num)).join("")}</div></div>`).join("");
     };
     renderList(q);
-    $("#kanjiSearch").addEventListener("input", e => renderList(e.target.value));
+    const renderLater = debounce(v => { if ($("#kanjiList")) renderList(v); }, 120); onLeave(renderLater.cancel);
+    $("#kanjiSearch").addEventListener("input", e => renderLater(e.target.value));
   }
 
   /* =====================================================================
@@ -1088,6 +1100,15 @@
     }
     return out;
   }
+  let searchCache = null;
+  function searchData() {
+    const ver = MARUGOTO.version, dict = !!window.DICT_EXTRA;
+    if (searchCache && searchCache.ver === ver && searchCache.dict === dict) return searchCache;
+    const grammar = LEVELS().flatMap(lv => lessonsOf(lv).flatMap(ls => (ls.grammar || []).map(g => ({ ...g, level: lv, lesson: ls, _mean: vnorm(g.meaning), _exp: vnorm(g.explain || "") }))));
+    const kanjiList = allKanji().map(k => ({ ...k, _senses: vnorm(k.vi).split(/\s*[;,/()]\s*/), _hv: kanjiChars(k.k).map(c => vnorm(hvLabel(c))) }));
+    searchCache = { ver, dict, index: buildSearchIndex(), grammar, kanjiList };
+    return searchCache;
+  }
   function buildSearchIndex() {
     const out = [], seen = new Set();
     for (const v of allVocab()) { out.push({ ...v, _jp: toHira(v.jp.replace(/\s+/g, "")), _kana: toHira((v.kana || "").replace(/\s+/g, "")), _ro: vnorm((v.romaji || toRomaji(v.kana || v.jp)).replace(/\s+/g, "")), _vi: vnorm(v.vi).replace(/\s+/g, " "), _viRaw: String(v.vi).toLowerCase() }); seen.add((v.kana || v.jp).replace(/\s+/g, "")); }
@@ -1102,7 +1123,9 @@
     const n = vnorm(raw).replace(/\s+/g, " ").trim();
     const isJa = RE_JA.test(raw);
     const low = raw.toLowerCase().replace(/\s+/g, " ").trim();
-    return { raw: toHira(raw.replace(/\s+/g, "")), n, isJa, low, hasDia: low !== n, toks: n.split(" ").filter(Boolean), re: new RegExp("(^|[\\s;,/()])" + reEsc(n) + "([\\s;,/()]|$)") };
+    const toks = n.split(" ").filter(Boolean);
+    const bound = t => new RegExp("(^|[\\s;,/()])" + reEsc(t) + "([\\s;,/()]|$)");
+    return { raw: toHira(raw.replace(/\s+/g, "")), n, isJa, low, hasDia: low !== n, toks, re: bound(n), tokRes: toks.length > 1 ? toks.map(bound) : [] };
   }
   function scoreEntry(e, Q) {
     let best = 0; const up = v => { if (v > best) best = v; };
@@ -1116,7 +1139,7 @@
     if (senses.includes(Q.n)) up(100);
     else if (Q.re.test(vi)) up(85);
     else if (senses.some(x => x.startsWith(Q.n + " "))) up(75);
-    else if (Q.toks.length > 1 && Q.toks.every(t => new RegExp("(^|[\\s;,/()])" + reEsc(t) + "([\\s;,/()]|$)").test(vi))) up(65);
+    else if (Q.tokRes.length && Q.tokRes.every(re => re.test(vi))) up(65);
     else if (Q.n.length >= 3 && vi.includes(Q.n)) up(40);
     // người dùng gõ có dấu mà nghĩa không chứa đúng dấu đó (vd "gà" ≠ "ga"): hạ bậc
     if (best && Q.hasDia && !e._viRaw.includes(Q.low)) best -= 25;
@@ -1167,9 +1190,7 @@
       <div class="page-head"><h1>Tra cứu</h1><p>Tìm từ vựng, kanji và mẫu ngữ pháp trong toàn bộ giáo trình, kèm từ điển bổ sung ${window.DICT_EXTRA ? window.DICT_EXTRA.reduce((n, [, i]) => n + i.length, 0) : 0} từ thông dụng. Gõ tiếng Nhật, kana, romaji hoặc tiếng Việt (có dấu hay không dấu đều được).</p></div>
       <div class="card"><input type="search" id="searchBox" placeholder="Ví dụ: たべます, taberu, ăn, con gà, 食べ, ～たいです…" value="${esc(q)}" autofocus></div>
       <div id="searchResults" style="margin-top:16px"></div>`;
-    const index = buildSearchIndex();
-    const grammar = LEVELS().flatMap(lv => lessonsOf(lv).flatMap(ls => (ls.grammar || []).map(g => ({ ...g, level: lv, lesson: ls }))));
-    const kanjiList = allKanji();
+    const { index, grammar, kanjiList } = searchData();
     const run = (sraw) => {
       const raw = sraw.trim();
       if (raw.length < 1) { $("#searchResults").innerHTML = `<div class="card empty">Nhập từ khoá để tìm kiếm. Có thể gõ tiếng Nhật, kana, romaji hoặc tiếng Việt (không cần dấu).</div>`; return; }
@@ -1178,7 +1199,8 @@
       let note = "";
       if (!Q.isJa && Q.toks.length > 1 && VN_CLASSIFIERS.has(Q.toks[0]) && hits.filter(h => h[0] >= 60).length < 3) {
         const Q2 = makeQuery(raw.trim().split(/\s+/).slice(1).join(" "));
-        for (const e of index) { if (hits.some(h => h[1] === e)) continue; const sc = scoreEntry(e, Q2); if (sc > 0) hits.push([sc - 5, e]); }
+        const hitSet = new Set(hits.map(h => h[1]));
+        for (const e of index) { if (hitSet.has(e)) continue; const sc = scoreEntry(e, Q2); if (sc > 0) hits.push([sc - 5, e]); }
         note = `Đã tìm cả với từ khoá “${esc(Q2.raw)}” (bỏ loại từ “${esc(Q.toks[0])}”).`;
       }
       hits.sort((a, b) => b[0] - a[0] || a[1].vi.length - b[1].vi.length);
@@ -1191,8 +1213,8 @@
       const vr = [...merged.values()].slice(0, 80);
       const kr = Q.isJa
         ? kanjiList.filter(k => k.k.includes(raw) || (k.on || "").includes(raw) || (k.kun || "").includes(raw))
-        : kanjiList.filter(k => vnorm(k.vi).split(/\s*[;,/()]\s*/).includes(Q.n) || kanjiChars(k.k).some(c => vnorm(hvLabel(c)) === Q.n));
-      const gr = grammar.filter(g => g.pattern.includes(raw) || vnorm(g.meaning).includes(Q.n) || vnorm(g.explain || "").includes(Q.n)).slice(0, 30);
+        : kanjiList.filter(k => k._senses.includes(Q.n) || k._hv.includes(Q.n));
+      const gr = grammar.filter(g => g.pattern.includes(raw) || g._mean.includes(Q.n) || g._exp.includes(Q.n)).slice(0, 30);
       const src = v => v.extra
         ? `<div class="r-src"><span class="tag">Từ điển bổ sung</span> <span class="muted small">${esc(v.extra)}</span></div>`
         : `<div class="r-src">${v.srcs.slice(0, 4).map(x => `<a href="#/lesson/${x.level.id}/${x.lesson.num}/tuvung">${esc(x.level.code)} · Bài ${x.lesson.num}</a>`).join("<span class=\"muted\"> · </span>")}${v.srcs.length > 4 ? `<span class="muted small"> +${v.srcs.length - 4}</span>` : ""}</div>`;
