@@ -382,6 +382,13 @@ a.tag{transition:color var(--t-hover) ease}
   .kpis .stat:nth-child(4){border-left:1px solid var(--border)}
   .kana-cell .g{font-size:20px}
   .vtable .v-ro{display:none}
+  /* bảng từ vựng trên màn hẹp: mỗi hàng là lưới 2 cột (chữ + nghĩa | nút), cột chữ được xuống dòng thay vì ép cột nghĩa */
+  .vtable:not(.ref) tr{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;border-top:1px solid var(--rule);padding:8px 0}
+  .vtable:not(.ref) tr:first-child{border-top:0}
+  .vtable:not(.ref) td{display:block;border-top:0;padding:0;min-width:0}
+  .vtable:not(.ref) .v-jp{white-space:normal;grid-column:1}
+  .vtable:not(.ref) td:nth-child(3){grid-column:1;margin-top:2px}
+  .vtable:not(.ref) .v-act{grid-column:2;grid-row:1 / span 2;align-self:start}
   .foot{display:none}
   .lesson-item{flex-wrap:wrap;gap:6px 10px}
   .lesson-item .lc{white-space:normal;width:100%;padding-left:30px}
