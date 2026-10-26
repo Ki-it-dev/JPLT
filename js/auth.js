@@ -25,7 +25,8 @@
   })();
   let cfgResolved = false; cfgReady.then(() => { cfgResolved = true; });
   const listeners = [];
-  let current = null;      // { id, name, kind: "local" | "cloud", email?, photo? }
+  let current = null;      // { id, name, kind: "local" | "cloud", email?, photo?, icon? }
+  const AVATARS = ["🧑‍🎓","👩‍🎓","👨‍🎓","🐱","🐶","🐼","🦊","🐸","🐧","🦉","🌸","🌻","🍀","🌙","⭐","🔥","💎","🎯","🎨","📚"];
   let fb = null;           // { auth, db }
   let syncTimer = null, syncState = "idle"; // idle | saving | saved | error | offline
   let restoredCloud = null, fbReady = false, fbPromise = null;
@@ -47,26 +48,42 @@
     name = (name || "").trim(); if (!name) throw new Error("Hãy nhập tên.");
     const users = loadUsers();
     if (users.some(u => u.name.toLowerCase() === name.toLowerCase())) throw new Error("Tên này đã có. Hãy chọn tên khác hoặc đăng nhập.");
-    const u = { id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, pin: pin ? await hash(pin) : "", createdAt: Date.now() };
+    const u = { id: "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, pin: pin ? await hash(pin) : "", icon: "", createdAt: Date.now() };
     users.push(u); saveUsers(users);
     if (fb && fb.auth.currentUser) { try { await fb.auth.signOut(); } catch { /* bỏ qua */ } }
-    return setCurrent({ id: u.id, name: u.name, kind: "local" });
+    return setCurrent({ id: u.id, name: u.name, kind: "local", icon: "" });
   }
   async function localLogin(id, pin) {
     const u = loadUsers().find(x => x.id === id); if (!u) throw new Error("Không tìm thấy hồ sơ.");
     if (u.pin && (await hash(pin || "")) !== u.pin) throw new Error("Mã PIN không đúng.");
     if (fb && fb.auth.currentUser) { try { await fb.auth.signOut(); } catch { /* bỏ qua */ } }
-    return setCurrent({ id: u.id, name: u.name, kind: "local" });
+    return setCurrent({ id: u.id, name: u.name, kind: "local", icon: u.icon || "" });
   }
   function localDelete(id) {
     saveUsers(loadUsers().filter(u => u.id !== id));
     localStorage.removeItem("marugoto_v1_" + id);
     if (current && current.kind === "local" && current.id === id) logout();
   }
+  async function updateProfile(newName, newIcon) {
+    if (!current) return;
+    newName = (newName || "").trim(); if (!newName) throw new Error("Tên không được để trống.");
+    if (current.kind === "local") {
+      const users = loadUsers();
+      const u = users.find(x => x.id === current.id);
+      if (u) {
+        if (newName.toLowerCase() !== u.name.toLowerCase() && users.some(x => x.id !== u.id && x.name.toLowerCase() === newName.toLowerCase())) throw new Error("Tên này đã có. Hãy chọn tên khác.");
+        u.name = newName; u.icon = newIcon || ""; saveUsers(users);
+      }
+      setCurrent({ ...current, name: newName, icon: newIcon || "" }, false);
+    } else {
+      if (fb && fb.auth.currentUser) { await fb.auth.currentUser.updateProfile({ displayName: newName }); }
+      setCurrent({ ...current, name: newName, icon: newIcon || "" }, false);
+    }
+  }
   function setCurrent(u, fresh = true) {
     const same = current && current.kind === u.kind && current.id === u.id;
     current = { ...u }; delete current.fresh;
-    localStorage.setItem(CUR_KEY, JSON.stringify({ kind: u.kind, id: u.id, name: u.name || "", email: u.email || "", photo: u.photo || "" }));
+    localStorage.setItem(CUR_KEY, JSON.stringify({ kind: u.kind, id: u.id, name: u.name || "", email: u.email || "", photo: u.photo || "", icon: u.icon || "" }));
     if (!same || fresh) emit({ fresh }); else emit({ fresh: false, silent: true });
     return current;
   }
@@ -96,7 +113,7 @@
     fb = { auth: firebase.auth(), db: firebase.firestore() };
     try { await fb.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL); } catch { /* bỏ qua */ }
     fb.auth.onAuthStateChanged(u => {
-      if (u) setCurrent({ id: u.uid, name: u.displayName || (u.email || "").split("@")[0], kind: "cloud", email: u.email, photo: u.photoURL }, !restoredCloud || restoredCloud.id !== u.uid);
+      if (u) { const prev = current && current.id === u.uid ? current : null; setCurrent({ id: u.uid, name: u.displayName || (u.email || "").split("@")[0], kind: "cloud", email: u.email, photo: u.photoURL, icon: prev ? prev.icon || "" : "" }, !restoredCloud || restoredCloud.id !== u.uid); }
       else if (current && current.kind === "cloud") { current = null; localStorage.removeItem(CUR_KEY); emit({ fresh: true }); }
       restoredCloud = null;
     });
@@ -147,17 +164,32 @@
     const users = loadUsers();
     const isFile = location.protocol === "file:";
 
+    const avatarHtml = u => u.icon ? `<span class="avatar" style="width:56px;height:56px;font-size:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${u.icon}</span>` : u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="" style="width:56px;height:56px;border-radius:50%">` : `<span class="avatar" style="width:56px;height:56px;font-size:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${esc((u.name || "?").slice(0, 1).toUpperCase())}</span>`;
     if (current) {
       el.innerHTML = `
         <div class="page-head"><h1>Tài khoản</h1><p>Bạn đang đăng nhập. Quản lý tài khoản và hồ sơ tại đây.</p></div>
         <div class="card mb-6">
           <div class="row" style="gap:16px;align-items:center">
-            ${current.photo ? `<img class="avatar" src="${esc(current.photo)}" alt="" style="width:56px;height:56px;border-radius:50%">` : `<span class="avatar" style="width:56px;height:56px;font-size:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${esc(current.name.slice(0, 1).toUpperCase())}</span>`}
-            <div>
+            ${avatarHtml(current)}
+            <div style="flex:1">
               <div style="font-size:var(--fs-section);font-weight:600">${esc(current.name)}</div>
               <div class="small muted">${current.kind === "cloud" ? "Tài khoản đám mây" + (current.email ? " · " + esc(current.email) : "") : "Hồ sơ trên thiết bị này"}</div>
               ${current.kind === "cloud" ? `<div class="small muted">Dữ liệu được đồng bộ giữa các thiết bị qua Firestore.</div>` : `<div class="small muted">Dữ liệu lưu trên trình duyệt này. Hãy <a href="#/progress">xuất file dự phòng</a> để tránh mất.</div>`}
             </div>
+            <button class="btn btn-ghost btn-sm" data-auth="edit-profile" title="Đổi tên & icon">Sửa</button>
+          </div>
+          <div id="profileEditor" class="hidden mt-4" style="border-top:1px solid var(--border);padding-top:12px">
+            <label class="small" style="font-weight:600">Tên hiển thị</label>
+            <input type="text" id="editName" value="${esc(current.name)}" maxlength="30" style="margin:6px 0 12px;width:100%;max-width:300px">
+            <label class="small" style="font-weight:600">Chọn icon</label>
+            <div class="avatar-grid" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px">${AVATARS.map(a => `<button type="button" class="avatar-pick${current.icon === a ? " active" : ""}" data-icon="${a}" style="width:40px;height:40px;font-size:22px;border-radius:50%;border:2px solid ${current.icon === a ? "var(--accent)" : "var(--border)"};background:var(--raised);cursor:pointer;display:flex;align-items:center;justify-content:center">${a}</button>`).join("")}
+              <button type="button" class="avatar-pick${!current.icon ? " active" : ""}" data-icon="" style="width:40px;height:40px;font-size:13px;border-radius:50%;border:2px solid ${!current.icon ? "var(--accent)" : "var(--border)"};background:var(--raised);cursor:pointer;display:flex;align-items:center;justify-content:center" title="Mặc định (chữ cái đầu)">Aa</button>
+            </div>
+            <div class="row" style="gap:8px">
+              <button class="btn btn-primary btn-sm" data-auth="save-profile">Lưu</button>
+              <button class="btn btn-ghost btn-sm" data-auth="cancel-edit">Huỷ</button>
+            </div>
+            <div class="auth-msg" id="editMsg"></div>
           </div>
           <div class="row mt-5" style="gap:8px;flex-wrap:wrap">
             <button class="btn btn-ghost btn-sm" data-auth="logout">Đăng xuất</button>
@@ -222,14 +254,31 @@
       try {
         if (act === "logout") await logout();
         else if (act === "retry") { fbError_ = null; renderLogin(el); }
+        else if (act === "edit-profile") { const ed = el.querySelector("#profileEditor"); if (ed) ed.classList.toggle("hidden"); }
+        else if (act === "cancel-edit") { const ed = el.querySelector("#profileEditor"); if (ed) ed.classList.add("hidden"); }
+        else if (act === "save-profile") {
+          const nameVal = (el.querySelector("#editName") || {}).value;
+          const picked = el.querySelector(".avatar-pick.active");
+          const icon = picked ? picked.dataset.icon || "" : "";
+          await updateProfile(nameVal, icon);
+          renderLogin(el);
+        }
         else if (act === "local-login") { const pin = b.dataset.pin === "1" ? prompt("Nhập mã PIN:") : ""; if (pin === null) return; await localLogin(b.dataset.id, pin); }
         else if (act === "local-delete") { if (confirm("Xoá hồ sơ này cùng toàn bộ tiến độ của nó?")) { localDelete(b.dataset.id); renderLogin(el); } }
         else if (act === "google") await cloudGoogle();
         else if (act === "reset") { const em = el.querySelector("#cloudLoginForm input[name=email]"); if (!em || !em.value) return show("#cloudMsg", "Nhập email trước rồi bấm Quên mật khẩu."); await cloudReset(em.value); show("#cloudMsg", "Đã gửi email đặt lại mật khẩu.", true); }
-      } catch (err) { show(act.startsWith("local") ? "#localMsg" : "#cloudMsg", fbError(err)); }
+      } catch (err) { show(act.startsWith("local") || act.startsWith("save") || act.startsWith("edit") ? "#editMsg" : act.startsWith("cloud") || act === "google" || act === "reset" ? "#cloudMsg" : "#localMsg", typeof err === "string" ? err : err.message || fbError(err)); }
     };
     el.addEventListener("click", el._authClick);
-    if (current) return;
+    if (current) {
+      const grid = el.querySelector(".avatar-grid");
+      if (grid) grid.addEventListener("click", e => {
+        const pick = e.target.closest(".avatar-pick"); if (!pick) return;
+        grid.querySelectorAll(".avatar-pick").forEach(p => { p.classList.remove("active"); p.style.borderColor = "var(--border)"; });
+        pick.classList.add("active"); pick.style.borderColor = "var(--accent)";
+      });
+      return;
+    }
     const regForm = el.querySelector("#localRegForm");
     if (regForm) regForm.addEventListener("submit", async e => {
       e.preventDefault(); const f = e.target;
@@ -251,8 +300,8 @@
   function init() {
     try {
       const c = JSON.parse(localStorage.getItem(CUR_KEY) || "null");
-      if (c && c.kind === "local") { const u = loadUsers().find(x => x.id === c.id); if (u) current = { id: u.id, name: u.name, kind: "local" }; }
-      else if (c && c.kind === "cloud" && c.id) { current = { id: c.id, name: c.name || "", kind: "cloud", email: c.email || "", photo: c.photo || "" }; restoredCloud = current; }
+      if (c && c.kind === "local") { const u = loadUsers().find(x => x.id === c.id); if (u) current = { id: u.id, name: u.name, kind: "local", icon: u.icon || "" }; }
+      else if (c && c.kind === "cloud" && c.id) { current = { id: c.id, name: c.name || "", kind: "cloud", email: c.email || "", photo: c.photo || "", icon: c.icon || "" }; restoredCloud = current; }
     } catch { /* bỏ qua */ }
     // Chỉ tải Firebase SDK khi có phiên đám mây đã lưu; khách / hồ sơ cục bộ không tải gì (trang Đăng nhập và Hỏi AI tự gọi ensureFirebase)
     if (current && current.kind === "cloud") ensureFirebase().catch(e => { console.warn("Firebase:", e.message); });
@@ -262,7 +311,7 @@
   window.AUTH = {
     init, current: () => current, storageKey, isCloudReady: () => !!fb, hasCloudConfig: () => !!cfg,
     onChange: f => listeners.push(f), onSync: f => syncListeners.push(f), syncState: () => syncState,
-    logout, renderLogin, cloudPull, cloudPush, scheduleSync, users: loadUsers, ensureFirebase,
+    logout, renderLogin, updateProfile, cloudPull, cloudPush, scheduleSync, users: loadUsers, ensureFirebase,
     config: () => cfgReady, db: () => (fb ? fb.db : null), cloudUser: () => (fb && fb.auth ? fb.auth.currentUser : null)
   };
 })();
