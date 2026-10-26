@@ -1,0 +1,28 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Mỗi người dùng chỉ đọc/ghi được tài liệu tiến độ của chính mình
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    // Kho kết quả Hỏi AI dùng chung: người đã đăng nhập được đọc và tạo mới (một lần cho mỗi từ), không sửa/xoá
+    match /aiDict/{id} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['q', 'json', 'model', 't', 'by'])
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.q is string && request.resource.data.q.size() <= 200
+        && request.resource.data.json is string && request.resource.data.json.size() <= 20000;
+      allow update, delete: if false;
+    }
+    // Cấu hình công khai có kiểm soát (vd. site key App Check): chỉ người đã đăng nhập đọc được
+    match /config/{doc} {
+      allow read: if request.auth != null;
+      allow write: if false;
+    }
+    // Chặn mọi đường dẫn khác
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

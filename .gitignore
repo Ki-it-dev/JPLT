@@ -1,0 +1,9 @@
+js/config.js
+.firebase/
+node_modules/
+security-audit-skill-main/
+kanjivg/
+_*.html
+_*.ps1
+.claude/
+js/pack.tmp/

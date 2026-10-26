@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f5f5f3">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111111">
+<meta name="color-scheme" content="light dark">
+<title>まるごと — Học tiếng Nhật theo giáo trình Marugoto</title>
+<meta name="description" content="Trang web học tiếng Nhật miễn phí theo giáo trình Marugoto (JF Standard): A1 → B1, từ vựng, ngữ pháp, hội thoại, kanji, flashcard, kiểm tra.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%23d94f4f'/><text x='50' y='64' font-size='46' text-anchor='middle' fill='white' font-family='sans-serif'>丸</text></svg>">
+</head>
+<body>
+
+<div class="app">
+  <aside class="sidebar" id="sidebar">
+    <a class="brand" href="#/">
+      <span class="brand-mark">丸</span>
+      <span class="brand-text"><b>まるごと</b><small>Học tiếng Nhật · Marugoto</small></span>
+    </a>
+    <nav class="side-nav" id="sideNav">
+      <a href="#/" data-route="home"><span class="ico"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg></span>Trang chủ</a>
+      <a href="#/course" data-route="course"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5V5.5"/><path d="M8 7h8M8 11h8"/></svg></span>Khoá học</a>
+      <a href="#/kana" data-route="kana"><span class="ico">あ</span>Bảng chữ cái</a>
+      <a href="#/vocab" data-route="vocab"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></svg></span>Từ vựng</a>
+      <a href="#/grammar" data-route="grammar"><span class="ico"><svg viewBox="0 0 24 24"><path d="M8 4H6a2 2 0 0 0-2 2v4c0 1-.5 2-2 2 1.5 0 2 1 2 2v4a2 2 0 0 0 2 2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v4c0 1 .5 2 2 2-1.5 0-2 1-2 2v4a2 2 0 0 1-2 2h-2"/></svg></span>Ngữ pháp</a>
+      <a href="#/kanji" data-route="kanji"><span class="ico">漢</span>Kanji</a>
+      <a href="#/write" data-route="write"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20h4l10.5-10.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13 7l3 3"/></svg></span>Luyện viết</a>
+      <a href="#/flashcards" data-route="flashcards"><span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/></svg></span>Flashcard</a>
+      <a href="#/quiz" data-route="quiz"><span class="ico"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg></span>Kiểm tra</a>
+      <a href="#/search" data-route="search"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg></span>Tra cứu</a>
+      <a href="#/progress" data-route="progress"><span class="ico"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg></span>Tiến độ</a>
+      <a href="#/login" data-route="login"><span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></span>Tài khoản</a>
+    </nav>
+    <div class="user-box" id="userBox"></div>
+    <div class="side-foot">
+      <button class="btn btn-ghost btn-sm" id="themeToggle" title="Đổi giao diện sáng/tối">Giao diện tối</button>
+      <p class="muted small">Dựa trên cấu trúc giáo trình<br>「まるごと 日本のことばと文化」(JF)</p>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <div class="topbar-title" id="topbarTitle">Trang chủ</div>
+      <div class="topbar-right">
+        <span class="streak-chip" id="streakChip" title="Chuỗi ngày học liên tiếp">0 ngày</span>
+        <button class="icon-btn" id="ttsToggle" title="Bật/tắt tự động phát âm" aria-pressed="true"><svg width="16" height="16" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg></button>
+      </div>
+    </header>
+    <main id="view" class="view"></main>
+    <footer class="foot">がんばってください · Dữ liệu học lưu trên trình duyệt này, hoặc trên tài khoản đám mây khi đăng nhập.</footer>
+  </div>
+</div>
+
+<nav class="bottom-nav" id="bottomNav">
+  <a href="#/" data-route="home"><svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5"/><path d="M5 10v10h14V10"/></svg><span>Trang chủ</span></a>
+  <a href="#/course" data-route="course"><svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z"/><path d="M4 20.5V5.5"/><path d="M8 7h8M8 11h8"/></svg><span>Khoá học</span></a>
+  <a href="#/kana" data-route="kana">あ<span>Kana</span></a>
+  <a href="#/flashcards" data-route="flashcards"><svg viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="13" rx="2"/><path d="M8 4h11a2 2 0 0 1 2 2v11"/></svg><span>Thẻ</span></a>
+  <a href="#/quiz" data-route="quiz"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg><span>Kiểm tra</span></a>
+</nav>
+
+<div class="overlay" id="overlay"></div>
+<div class="toast" id="toast"></div>
+
+<!-- Dữ liệu -->
+<script src="js/pack/manifest.js"></script>
+<script src="js/data/_core.js"></script>
+<script src="js/data/kana.js"></script>
+<script src="js/data/grammar-ref.js"></script>
+<script src="js/data/kanji-info.js"></script>
+<script src="js/data/kanji-mn.js"></script>
+<script src="js/data/dict-extra.js"></script>
+<!-- Ứng dụng -->
+<script>/* Khi mở trực tiếp từ máy thì nạp js/config.js; trên web, auth.js tự lấy cấu hình từ Firebase Hosting */
+if (location.protocol === "file:") document.write('<script src="js/config.js" onerror="this.remove()"><\/script>');</script>
+<script src="js/auth.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
