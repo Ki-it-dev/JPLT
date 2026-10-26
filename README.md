@@ -5,9 +5,9 @@ Trang web tĩnh (không cần cài đặt gì) để tự học tiếng Nhật t
 
 ## Cách dùng
 
-Mở file `index.html` bằng trình duyệt (Chrome, Edge, Firefox, Safari). Không cần máy chủ.
-Nếu muốn dùng trên điện thoại, chép cả thư mục lên điện thoại hoặc đưa lên một dịch vụ
-host tĩnh (GitHub Pages, Netlify, Vercel…).
+Bản chính thức chạy tại https://jplnt-58acc.web.app (Firebase Hosting). Cũng có thể mở file
+`index.html` trực tiếp bằng trình duyệt (Chrome/Edge 103+, Safari 16.4+, Firefox 113+) để học
+ngoại tuyến; khi đó tính năng Hỏi AI không dùng được (reCAPTCHA không chạy trên file://).
 
 Phát âm dùng Web Speech API của trình duyệt. Để nghe giọng Nhật tự nhiên hơn trên Windows,
 vào Settings › Time & Language › Speech và thêm giọng tiếng Nhật; trên Chrome có sẵn giọng Google.
@@ -49,16 +49,9 @@ Dùng nút xuất/nhập JSON ở trang Tiến độ để sao lưu hoặc chuy�
    Nếu đưa trang lên GitHub Pages/Netlify, thêm tên miền đó vào *Settings › Authorized domains*.
 3. **Firestore Database › Create database** (chế độ production), rồi vào tab **Rules** dán:
 
-   ```
-   rules_version = '2';
-   service cloud.firestore {
-     match /databases/{database}/documents {
-       match /users/{uid} {
-         allow read, write: if request.auth != null && request.auth.uid == uid;
-       }
-     }
-   }
-   ```
+   nội dung file `firestore.rules` của dự án (tiến độ `users/{uid}` chỉ chủ tài khoản đọc/ghi;
+   kho Hỏi AI `aiDict` và cấu hình `config` chỉ người đã đăng nhập đọc được). Hoặc deploy bằng
+   `firebase deploy --only firestore:rules`.
 4. **Project settings › Your apps › Web app (</>)**: chép đoạn `firebaseConfig`.
 5. Đổi tên `js/config.example.js` thành `js/config.js` và dán cấu hình vào.
 
@@ -73,17 +66,24 @@ Nội dung bài học gốc nằm trong `js/data/<cấp>.js` (dễ đọc, dễ 
 Trang web dùng các gói nén trong `js/pack/` do lệnh sau tạo ra:
 
 ```
-node build.js
+node build.js --check   # chỉ kiểm tra dữ liệu (trường bắt buộc, đáp án quiz, Hán Việt/gợi nhớ/nét chữ đủ, khoá trùng)
+node build.js           # kiểm tra rồi đóng gói; ghi vào js/pack.tmp rồi mới thay js/pack
 ```
 
-Lệnh tạo `js/pack/manifest.js` (mục lục nhẹ: tên cấp, chủ đề, tiêu đề bài, số lượng) và
-`js/pack/<cấp>.<hash>.js` (toàn bộ nội dung đã nén deflate + base64, chỉ tải khi mở trang cần).
-Nhờ vậy lúc mở trang chỉ tải khoảng 50 KB mục lục thay vì 700 KB dữ liệu, và người xem mã trong
-trình duyệt chỉ thấy khối chữ đã nén. Lưu ý: đây là biện pháp gây khó sao chép, không phải bảo mật
-tuyệt đối; dữ liệu mà trình duyệt hiển thị được thì về nguyên tắc vẫn lấy ra được.
+Lệnh tạo trong `js/pack/`:
 
-Khi mở `index.html` trực tiếp từ máy cũng dùng gói nén (cần trình duyệt từ 2023: Chrome/Edge 103+,
-Safari 16.4+, Firefox 113+).
+- `manifest.js` (~48 KB): mục lục nhẹ (tên cấp, chủ đề, tiêu đề bài, số lượng) — file duy nhất tải lúc mở trang.
+- `<cấp>.<hash>.js`: nội dung từng cấp, nén deflate + base64, tải khi mở bài của cấp đó.
+- `kanji.<hash>.js`: âm Hán Việt, nghĩa bộ phận, gợi nhớ, cấu tạo (từ `kanji-info.js`, `kanji-mn.js`, KanjiVG), tải khi mở trang kanji.
+- `strokes.<hash>.js`: nét chữ KanjiVG, tải khi luyện viết hoặc mở chi tiết kanji.
+
+Các file khác cũng chỉ nạp khi cần: `kana.js` (Bảng chữ cái), `grammar-ref.js` (Bảng chia), `dict-extra.js`
+và `ai.js` (Tra cứu), Firebase SDK (khi đã đăng nhập đám mây, mở trang Đăng nhập hoặc Hỏi AI).
+Người xem mã trong trình duyệt chỉ thấy khối chữ đã nén; đây là biện pháp gây khó sao chép, không
+phải bảo mật tuyệt đối.
+
+Các file có hash trong tên được cache 1 năm (`immutable`), còn `index.html` và `manifest.js` là
+`no-cache`, nên sau mỗi lần deploy người dùng luôn nhận mục lục mới trỏ đúng gói mới.
 
 ### Dữ liệu nét chữ kanji (luyện viết)
 
@@ -95,9 +95,10 @@ node fetch-kanjivg.js
 node build.js
 ```
 
-`build.js` cũng đọc cây bộ phận (`kvg:element`) của KanjiVG để sinh `manifest.kinfo` (số nét, bộ thủ,
-bộ phận cấu tạo theo chỉ số nét). Âm Hán Việt và nghĩa gợi nhớ của các bộ phận nằm trong
-`js/data/kanji-info.js`; khi thêm kanji mới vào bài học, thêm âm Hán Việt vào `hv` của file này.
+`build.js` cũng đọc cây bộ phận (`kvg:element`) của KanjiVG để lấy số nét, bộ thủ và bộ phận cấu tạo
+theo chỉ số nét, rồi gói chung với `kanji-info.js` (âm Hán Việt, nghĩa bộ phận) và `kanji-mn.js`
+(câu gợi nhớ) thành `js/pack/kanji.<hash>.js`. Khi thêm kanji mới vào bài học, phải thêm âm Hán Việt
+vào `hv` của `kanji-info.js` và câu gợi nhớ vào `kanji-mn.js`; `node build.js --check` sẽ báo nếu thiếu.
 
 `fetch-kanjivg.js` tải file SVG của từng kanji vào thư mục `kanjivg/` (cache, không deploy);
 `build.js` đóng gói thành `js/pack/strokes.<hash>.js`.
@@ -110,6 +111,16 @@ Trang đang chạy tại https://jplnt-58acc.web.app. Cấu hình nằm trong `f
 ```
 node build.js
 firebase deploy --only hosting
+```
+
+Dự án có git cục bộ (không đẩy lên đâu). Trước khi sửa lớn hãy commit để quay lại được:
+
+```
+git add -A
+git commit -m "mô tả thay đổi"
+git log --oneline          # xem lịch sử
+git checkout -- .          # bỏ mọi thay đổi chưa commit
+git revert <mã commit>     # hoàn tác một commit đã deploy
 ```
 
 File `js/config.js` không được đưa lên web (đã liệt kê trong mục `ignore` của `firebase.json`);
@@ -128,16 +139,17 @@ js/app.js           Toàn bộ logic: router, trang, quiz, flashcard, lưu tiế
 js/auth.js          Đăng nhập: hồ sơ cục bộ + Firebase (Auth, Firestore)
 js/ai.js            Hỏi AI khi tra cứu: Gemini qua Firebase AI Logic (SDK modular trên CDN), kho kết quả aiDict
 js/config.example.js  Mẫu cấu hình Firebase (đổi tên thành config.js để bật)
-js/data/_core.js    Đăng ký dữ liệu + bộ nạp gói nén (MARUGOTO.load / unpack)
+js/data/_core.js    Đăng ký dữ liệu, bộ nạp script dùng chung (loadScript) và gói nén (load / loadKanji / loadStrokes)
 js/data/kana.js     Bảng Hiragana/Katakana
 js/data/grammar-ref.js  Bảng chia động từ/tính từ, trợ từ
-js/data/kanji-info.js  Âm Hán Việt 562 kanji + nghĩa các bộ phận cấu tạo
-js/data/kanji-mn.js   Câu chuyện gợi nhớ cho 562 kanji (tự biên soạn)
+js/data/kanji-info.js  Âm Hán Việt 562 kanji + nghĩa các bộ phận cấu tạo (nguồn, không deploy; vào gói kanji)
+js/data/kanji-mn.js   Câu chuyện gợi nhớ cho 562 kanji (nguồn, không deploy; vào gói kanji)
 img/kanji/          Tranh minh hoạ kanji tuỳ chọn, tên file là chữ kanji (xem README trong thư mục)
 js/data/dict-extra.js  Từ điển bổ sung (~1000 từ thông dụng ngoài giáo trình) cho trang Tra cứu
 js/data/a1.js …     Dữ liệu gốc từng cấp (xem js/data/SCHEMA.md); không deploy
-js/pack/            Gói nén sinh ra bởi build.js (manifest.js + <cấp>.<hash>.js); deploy
-build.js            Script đóng gói (node build.js)
+js/pack/            Gói nén sinh ra bởi build.js (manifest.js, <cấp>/kanji/strokes.<hash>.js); deploy
+build.js            Kiểm tra dữ liệu + đóng gói (node build.js, node build.js --check)
+.gitignore          Loại config.js, kanjivg/, .firebase/ khỏi git
 fetch-kanjivg.js    Tải dữ liệu nét chữ KanjiVG vào kanjivg/ (cache, không deploy)
 ```
 

@@ -48,6 +48,11 @@
   }
   const SPEAKER_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
   const spk = (text, cls = "") => `<button class="speak ${cls}" data-say="${esc(text)}" title="Nghe phát âm" aria-label="Nghe phát âm">${SPEAKER_SVG}</button>`;
+  /* Mẫu HTML dùng chung */
+  const grammarExample = e => `<div><span class="jp">${esc(e.jp)}</span> ${spk(e.jp)}<div class="vi">${esc(e.vi)}</div></div>`;
+  const kanaSuffix = v => esc(v.kana && v.kana !== v.jp ? v.kana + " · " : "");
+  const spinnerCard = (msg = "Đang tải dữ liệu…") => `<div class="card empty"><div class="spinner"></div>${msg}</div>`;
+  const levelChips = (activeId, href) => LEVELS().map(l => `<button class="chip ${l.id === activeId ? "active" : ""}" data-go="${href(l)}">${esc(l.code)} ${esc(l.name)}</button>`).join("");
 
   /* ---------------- Lưu trữ tiến độ ---------------- */
   const AUTH = window.AUTH; AUTH.init();
@@ -153,12 +158,12 @@
       const items = lessonsOf(lv).flatMap(ls => (ls.kanji || []).flatMap(k => kanjiChars(k.k).map(c => ({ c, k, ls }))));
       view.innerHTML = `
         <div class="page-head"><h1>Luyện viết kanji</h1><p>Chọn một chữ để xem thứ tự nét và tập viết bằng chuột, ngón tay hoặc bút. Chữ có viền xanh là đã luyện đạt (từ 80 điểm).</p></div>
-        <div class="chips">${LEVELS().map(l => `<button class="chip ${l.id === lv.id ? "active" : ""}" data-go="#/write/_/${l.id}">${esc(l.code)} ${esc(l.name)}</button>`).join("")}</div>
+        <div class="chips">${levelChips(lv.id, l => `#/write/_/${l.id}`)}</div>
         <div class="card"><div class="kanji-picker">${items.map(it => `<a href="#/write/${encodeURIComponent(it.c)}/${lv.id}/${it.ls.num}" class="${(store.write[it.c] || 0) >= 80 ? "done" : ""}" title="${esc(it.k.vi)} · Bài ${it.ls.num}">${esc(it.c)}</a>`).join("")}</div>
-        <p class="small muted" style="margin-top:12px">${items.length} chữ · ${items.filter(it => (store.write[it.c] || 0) >= 80).length} đã đạt</p></div>`;
+        <p class="small muted mt-4">${items.length} chữ · ${items.filter(it => (store.write[it.c] || 0) >= 80).length} đã đạt</p></div>`;
       return;
     }
-    view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu nét chữ…</div>`;
+    view.innerHTML = spinnerCard("Đang tải dữ liệu nét chữ…");
     try { await Promise.all([MARUGOTO.loadStrokes(), MARUGOTO.loadKanji()]); } catch (e) { view.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
     if (token !== navToken) return;
     const strokes = MARUGOTO.strokes[ch];
@@ -174,13 +179,13 @@
       <div class="breadcrumb"><a href="#/write/_/${lv ? lv.id : "a1"}">Luyện viết</a>${lv && ls ? ` › <a href="#/level/${lv.id}">${esc(lv.name)}</a> › <a href="#/lesson/${lv.id}/${ls.num}/kanji">Bài ${ls.num}</a>` : ""}</div>
       <div class="card"><div class="write-head">
         <div class="big-k">${esc(ch)}</div>
-        <div style="flex:1;min-width:200px">${info ? `<div style="font-size:1.1rem;font-weight:600">${esc(info.vi)}</div><div class="small muted jp">${info.on ? "On: " + esc(info.on) : ""}${info.on && info.kun ? " · " : ""}${info.kun ? "Kun: " + esc(info.kun) : ""}</div><div class="small jp" style="margin-top:4px">${esc(info.ex || "")}</div>` : `<div class="muted small">Chữ ngoài danh sách bài học</div>`}
-          <div class="small" style="margin-top:6px">${esc(kanjiDesc(ch, kanjiViMap()))}</div>
-          ${KI().mn[ch] ? `<div class="small muted" style="margin-top:4px">Gợi nhớ: ${esc(KI().mn[ch])}</div>` : ""}
-          <div class="small muted" style="margin-top:6px">Điểm cao nhất: <b>${best}</b>${best >= 80 ? " ✔" : ""}</div></div>
+        <div class="flex-fill">${info ? `<div style="font-size:1.1rem;font-weight:600">${esc(info.vi)}</div><div class="small muted jp">${info.on ? "On: " + esc(info.on) : ""}${info.on && info.kun ? " · " : ""}${info.kun ? "Kun: " + esc(info.kun) : ""}</div><div class="small jp mt-1">${esc(info.ex || "")}</div>` : `<div class="muted small">Chữ ngoài danh sách bài học</div>`}
+          <div class="small mt-2">${esc(kanjiDesc(ch, kanjiViMap()))}</div>
+          ${KI().mn[ch] ? `<div class="small muted mt-1">Gợi nhớ: ${esc(KI().mn[ch])}</div>` : ""}
+          <div class="small muted mt-2">Điểm cao nhất: <b>${best}</b>${best >= 80 ? " · đã đạt" : ""}</div></div>
         <div class="row">${info ? spk((info.kun || info.on || ch).split(/[、,/／・]/)[0].replace(/[-－.．()（）]/g, "")) : ""}${prev ? `<a class="btn btn-ghost btn-sm" href="${link(prev.c)}">← ${esc(prev.c)}</a>` : ""}${next ? `<a class="btn btn-ghost btn-sm" href="${link(next.c)}">${esc(next.c)} →</a>` : ""}</div>
       </div></div>
-      <div class="write-grid" style="margin-top:16px">
+      <div class="write-grid mt-6">
         <div class="card"><h3>1. Xem thứ tự nét</h3>
           <svg class="stroke-svg" id="strokeSvg" viewBox="0 0 ${K_BOX} ${K_BOX}">
             <g class="grid"><line x1="54.5" y1="0" x2="54.5" y2="109"/><line x1="0" y1="54.5" x2="109" y2="54.5"/><line x1="0" y1="0" x2="109" y2="109"/><line x1="109" y1="0" x2="0" y2="109"/></g>
@@ -188,16 +193,16 @@
             <g id="fgStrokes">${strokes.map((d, i) => `<path class="st" id="fg${i}" d="${esc(d)}" data-i="${i}"/>`).join("")}</g>
             <g id="nums">${targets.map((t, i) => `<text class="num" x="${(t.start[0] - 6).toFixed(1)}" y="${(t.start[1] - 2).toFixed(1)}">${i + 1}</text>`).join("")}</g>
           </svg>
-          <div class="row" style="justify-content:center;margin-top:12px"><button class="btn btn-indigo btn-sm" id="animPlay">▶ Phát hoạt hình</button><button class="btn btn-ghost btn-sm" id="animStep">Từng nét</button><button class="btn btn-ghost btn-sm" id="animReset">↺ Hiện cả chữ</button></div>
+          <div class="row row-center mt-4"><button class="btn btn-ghost btn-sm" id="animPlay">Phát hoạt hình</button><button class="btn btn-ghost btn-sm" id="animStep">Từng nét</button><button class="btn btn-ghost btn-sm" id="animReset">Hiện cả chữ</button></div>
         </div>
         <div class="card"><h3>2. Tập viết</h3>
-          <div class="chips" style="margin-bottom:10px"><button class="chip active" id="modeFree">Tự do</button><button class="chip" id="modeGuide">Từng nét có hướng dẫn</button><label class="chip" style="cursor:pointer"><input type="checkbox" id="tplToggle" checked> Chữ mờ</label></div>
+          <div class="chips mb-3"><button class="chip active" id="modeFree">Tự do</button><button class="chip" id="modeGuide">Từng nét có hướng dẫn</button><label class="chip" style="cursor:pointer"><input type="checkbox" id="tplToggle" checked> Chữ mờ</label></div>
           <div class="write-canvas-wrap"><canvas class="write-canvas" id="writeCanvas"></canvas><div class="write-hint" id="writeHint">Vẽ từng nét theo đúng thứ tự, nhấc chuột/ngón tay giữa các nét</div></div>
-          <div class="row" style="justify-content:center;margin-top:12px"><button class="btn btn-ghost btn-sm" id="wUndo">↶ Hoàn tác</button><button class="btn btn-ghost btn-sm" id="wClear">✕ Xoá hết</button><button class="btn btn-primary btn-sm" id="wCheck">✔ Chấm điểm</button></div>
+          <div class="row row-center mt-4"><button class="btn btn-ghost btn-sm" id="wUndo">Hoàn tác</button><button class="btn btn-ghost btn-sm" id="wClear">Xoá hết</button><button class="btn btn-primary btn-sm" id="wCheck">Chấm điểm</button></div>
           <div class="write-result" id="writeResult"></div>
         </div>
       </div>
-      <p class="small muted" style="margin-top:12px">Dữ liệu thứ tự nét: <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener">KanjiVG</a> (CC BY-SA 3.0).</p>`;
+      <p class="small muted mt-4">Dữ liệu thứ tự nét: <a href="https://kanjivg.tagaini.net" target="_blank" rel="noopener">KanjiVG</a> (CC BY-SA 3.0).</p>`;
 
     /* ---- Hoạt hình thứ tự nét ---- */
     const fg = strokes.map((_, i) => $("#fg" + i));
@@ -221,8 +226,8 @@
     const paths2d = strokes.map(d => new Path2D(d));
     let userStrokes = [], cur = null, guided = false, guideIdx = 0, showTpl = true;
     const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-    let colLine = css("--line"), colInk = css("--ink");
-    const refreshColors = () => { colLine = css("--line"); colInk = css("--ink"); };
+    let colLine = css("--border"), colInk = css("--text");
+    const refreshColors = () => { colLine = css("--border"); colInk = css("--text"); };
     function redraw() {
       ctx.clearRect(0, 0, SIZE, SIZE);
       ctx.save(); ctx.strokeStyle = colLine; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
@@ -309,16 +314,16 @@
     for (const it of items) { const k = it.lv.id + ":" + it.ls.num; if (!groups.has(k)) groups.set(k, { lv: it.lv, ls: it.ls, items: [] }); groups.get(k).items.push(it); }
     view.innerHTML = `
       <div class="page-head"><h1>Ngữ pháp</h1><p>Toàn bộ mẫu câu của giáo trình theo cấp độ và bài học. Bấm vào mẫu câu để xem giải thích và ví dụ; dùng bộ lọc để tìm theo chủ điểm hoặc từ khoá.</p></div>
-      <div class="chips"><button class="chip ${levelId === "all" ? "active" : ""}" data-go="#/grammar/all/${cat}">Tất cả cấp</button>${levels.map(lv => `<button class="chip ${lv.id === levelId ? "active" : ""}" data-go="#/grammar/${lv.id}/${cat}">${esc(lv.code)} ${esc(lv.name)}</button>`).join("")}<span style="flex:1"></span><button class="chip" data-go="#/grammar/all/ref">Bảng chia & trợ từ</button></div>
+      <div class="chips"><button class="chip ${levelId === "all" ? "active" : ""}" data-go="#/grammar/all/${cat}">Tất cả cấp</button>${levels.map(lv => `<button class="chip ${lv.id === levelId ? "active" : ""}" data-go="#/grammar/${lv.id}/${cat}">${esc(lv.code)} ${esc(lv.name)}</button>`).join("")}<span class="flex-1"></span><button class="chip" data-go="#/grammar/all/ref">Bảng chia & trợ từ</button></div>
       <div class="chips">${GRAMMAR_CATS.map(c => `<button class="chip ${c.id === cat ? "active" : ""}" data-go="#/grammar/${levelId}/${c.id}">${esc(c.name)}</button>`).join("")}<button class="chip ${cat === "other" ? "active" : ""}" data-go="#/grammar/${levelId}/other">Khác</button></div>
-      <div class="card" style="margin-bottom:16px"><div class="row between"><div><b><span id="gCount">${items.length}</span> mẫu câu</b><div class="small muted">Nhóm chủ điểm được gán tự động theo cấu trúc, một mẫu có thể thuộc nhiều nhóm.</div></div>
+      <div class="card mb-6"><div class="row between"><div><b><span id="gCount">${items.length}</span> mẫu câu</b><div class="small muted">Nhóm chủ điểm được gán tự động theo cấu trúc, một mẫu có thể thuộc nhiều nhóm.</div></div>
         <div class="row"><input type="search" id="gFilter" placeholder="Lọc nhanh: たい, ～ている, trợ từ, muốn…" style="max-width:300px" value="${esc(q)}"><button class="btn btn-ghost btn-sm" id="gExpand">Mở tất cả</button></div></div></div>
       <div id="gList">${[...groups.values()].map(gr => `
         <div class="card g-group" style="--lv:${gr.lv.color}">
           <div class="topic-head"><span class="topic-num">${gr.ls.num}</span><div><h3>${lvBadge(gr.lv)} <a href="#/lesson/${gr.lv.id}/${gr.ls.num}/nguphap">${esc(gr.ls.title.jp)}</a></h3><small>${esc(gr.ls.title.vi)} · Chủ đề ${gr.ls.topic.num}: <span class="jp">${esc(gr.ls.topic.title.jp)}</span></small></div></div>
           ${gr.items.map(x => `<details class="g-item" data-cats="${x.cats.join(" ")}"><summary><span class="g-pat">${esc(x.pattern)}</span><span class="g-mean">${esc(x.meaning)}</span></summary>
             <div class="g-exp">${esc(x.explain)}</div>
-            <div class="g-ex">${(x.examples || []).map(e => `<div><span class="jp">${esc(e.jp)}</span> ${spk(e.jp)}<div class="vi">${esc(e.vi)}</div></div>`).join("")}</div>
+            <div class="g-ex">${(x.examples || []).map(grammarExample).join("")}</div>
           </details>`).join("")}
           <div class="empty hidden g-empty small">Không có mẫu câu phù hợp bộ lọc.</div>
         </div>`).join("") || `<div class="card empty">Chưa có mẫu câu.</div>`}</div>`;
@@ -343,7 +348,7 @@
       <div class="card"><h2>Nhóm động từ</h2><div class="grid grid-3">${R.verbGroups.map(g => `<div class="gram"><div class="g-pat">${esc(g.name)}</div><div class="g-exp" style="margin-top:8px">${esc(g.note)}</div><div class="g-ex">${g.verbs.map(v => `<div class="jp">${esc(v)}</div>`).join("")}</div></div>`).join("")}</div></div>
       <div class="card"><h2>Các thể của động từ</h2><div class="tbl-wrap"><table class="vtable ref"><thead><tr><th>Thể</th><th>Ý nghĩa</th><th>I 書く</th><th>II 食べる</th><th>する</th><th>来る</th><th>Ghi chú</th></tr></thead><tbody>${R.verbForms.map(r => `<tr><td><b>${esc(r[0])}</b></td><td>${esc(r[1])}</td><td class="jp">${esc(r[2])} ${spk(r[2].split(/[ /／→]/)[0])}</td><td class="jp">${esc(r[3])}</td><td class="jp">${esc(r[4])}</td><td class="jp">${esc(r[5])}</td><td class="small muted">${esc(r[6])}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="card"><h2>Tính từ và danh từ</h2><div class="tbl-wrap"><table class="vtable ref"><thead><tr><th>Thể</th><th>Tính từ い (高い)</th><th>Tính từ な (静か)</th><th>Danh từ (学生)</th></tr></thead><tbody>${R.adjForms.map(r => `<tr><td><b>${esc(r[0])}</b></td><td class="jp">${esc(r[1])}</td><td class="jp">${esc(r[2])}</td><td class="jp">${esc(r[3])}</td></tr>`).join("")}</tbody></table></div></div>
-      <div class="card"><h2>Trợ từ thường gặp</h2><div class="tbl-wrap"><table class="vtable ref"><thead><tr><th>Trợ từ</th><th>Cách dùng</th><th>Ví dụ</th></tr></thead><tbody>${R.particles.map(r => `<tr><td class="jp" style="font-size:1.3rem;font-weight:700;color:var(--indigo)">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="jp">${esc(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`;
+      <div class="card"><h2>Trợ từ thường gặp</h2><div class="tbl-wrap"><table class="vtable ref"><thead><tr><th>Trợ từ</th><th>Cách dùng</th><th>Ví dụ</th></tr></thead><tbody>${R.particles.map(r => `<tr><td class="jp" style="font-size:1.3rem;font-weight:700;color:var(--text)">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="jp">${esc(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`;
   }
   function loginPage() { setTitle("Đăng nhập"); AUTH.renderLogin(view); }
 
@@ -390,7 +395,7 @@
     const missing = list.filter(id => !MARUGOTO.isLoaded(id));
     if (!missing.length) return true;
     const token = navToken;
-    view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu bài học…</div>`;
+    view.innerHTML = spinnerCard("Đang tải dữ liệu bài học…");
     await MARUGOTO.load(missing);
     return token === navToken;
   }
@@ -399,7 +404,7 @@
     const todo = list.filter(([, check]) => !check());
     if (!todo.length) return true;
     const token = navToken;
-    view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu…</div>`;
+    view.innerHTML = spinnerCard();
     await Promise.all(todo.map(([src, check]) => MARUGOTO.loadScript(src, check)));
     return token === navToken;
   }
@@ -464,7 +469,7 @@
 
       <div class="card" style="margin-top:24px">
         <h3>Về giáo trình Marugoto</h3>
-        <p class="small" style="color:var(--ink2)">「まるごと 日本のことばと文化」 là giáo trình của Quỹ Giao lưu Quốc tế Nhật Bản (Japan Foundation), biên soạn theo JF Standard với 6 cuốn: Nhập môn (A1), Sơ cấp 1 & 2 (A2), Sơ trung cấp (A2/B1), Trung cấp 1 & 2 (B1). Mỗi cuốn có 9 chủ đề gần gũi với đời sống; mỗi bài đặt mục tiêu giao tiếp cụ thể (Can-do) thay vì chỉ học ngữ pháp. Trang web này bám theo cấu trúc chủ đề, bài học, mẫu câu và kanji của giáo trình để bạn tự học có hệ thống.</p>
+        <p class="small" style="color:var(--muted)">「まるごと 日本のことばと文化」 là giáo trình của Quỹ Giao lưu Quốc tế Nhật Bản (Japan Foundation), biên soạn theo JF Standard với 6 cuốn: Nhập môn (A1), Sơ cấp 1 & 2 (A2), Sơ trung cấp (A2/B1), Trung cấp 1 & 2 (B1). Mỗi cuốn có 9 chủ đề gần gũi với đời sống; mỗi bài đặt mục tiêu giao tiếp cụ thể (Can-do) thay vì chỉ học ngữ pháp. Trang web này bám theo cấu trúc chủ đề, bài học, mẫu câu và kanji của giáo trình để bạn tự học có hệ thống.</p>
       </div>`;
   }
 
@@ -496,8 +501,8 @@
           <div><div class="lh-title">${esc(lv.nameJp)} · ${esc(lv.name)}</div><div class="lh-sub">${esc(lv.description)}</div></div>
           ${lvBadge(lv)}
         </div>
-        <div class="progress" style="margin-top:14px"><div style="width:${p.pct}%"></div></div>
-        <div class="row between small muted" style="margin-top:6px"><span>${p.done}/${p.total} bài hoàn thành</span>
+        <div class="progress mt-5"><div style="width:${p.pct}%"></div></div>
+        <div class="row between small muted mt-2"><span>${p.done}/${p.total} bài hoàn thành</span>
           <span><a href="#/vocab/sach/${lv.id}">Từ vựng theo chủ đề</a> · <a href="#/flashcards/${lv.id}">Flashcard</a> · <a href="#/quiz/${lv.id}">Kiểm tra</a> · <a href="#/kanji/${lv.id}">漢 Kanji</a></span></div>
       </div>
       ${lv.topics.map(t => `
@@ -547,7 +552,7 @@
             <div class="lh-sub">${esc(ls.title.vi)}</div>
           </div>
           <div class="row">
-            <button class="btn ${store.done[key] ? "btn-ghost" : "btn-primary"}" id="doneBtn">${store.done[key] ? "✓ Đã hoàn thành" : "Đánh dấu hoàn thành"}</button>
+            <button class="btn ${store.done[key] ? "btn-ghost" : "btn-primary"}" id="doneBtn">${store.done[key] ? "Đã hoàn thành" : "Đánh dấu hoàn thành"}</button>
           </div>
         </div>
       </div>
@@ -570,7 +575,7 @@
     // Các pane nặng (kanji, luyện tập) chỉ dựng khi mở tab đó: không phát âm câu đố lúc mở bài, không dựng 12 câu hỏi thừa
     const rendered = {};
     const panes = {
-      kanji: async () => { const pane = $(`.tab-pane[data-pane="kanji"]`); if (!MARUGOTO.kanji) { pane.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu kanji…</div>`; await MARUGOTO.loadKanji(); } if (document.body.contains(pane)) pane.innerHTML = renderKanji(ls); },
+      kanji: async () => { const pane = $(`.tab-pane[data-pane="kanji"]`); if (!MARUGOTO.kanji) { pane.innerHTML = spinnerCard("Đang tải dữ liệu kanji…"); await MARUGOTO.loadKanji(); } if (document.body.contains(pane)) pane.innerHTML = renderKanji(ls); },
       luyentap: () => runQuiz($("#lessonQuiz"), buildLessonQuestions(ls), { onFinish: (score, total) => { const prevBest = (store.quiz[key] || {}).best || 0; store.quiz[key] = { best: Math.max(prevBest, score), last: score, total }; save(); } })
     };
     const ensurePane = id => { if (panes[id] && !rendered[id]) { rendered[id] = true; panes[id](); } };
@@ -587,7 +592,7 @@
     $("#doneBtn").addEventListener("click", () => {
       store.done[key] = !store.done[key]; if (!store.done[key]) delete store.done[key]; save();
       toast(store.done[key] ? "Đã đánh dấu hoàn thành bài học" : "Đã bỏ đánh dấu");
-      const b = $("#doneBtn"); b.className = "btn " + (store.done[key] ? "btn-ghost" : "btn-primary"); b.textContent = store.done[key] ? "✓ Đã hoàn thành" : "Đánh dấu hoàn thành";
+      const b = $("#doneBtn"); b.className = "btn " + (store.done[key] ? "btn-ghost" : "btn-primary"); b.textContent = store.done[key] ? "Đã hoàn thành" : "Đánh dấu hoàn thành";
     });
     // Hội thoại: phát toàn bộ / ẩn tiếng Việt
     const playAll = $("#playDialogue"); if (playAll) playAll.addEventListener("click", () => speakSeq(ls.dialogue.lines.map(l => l.jp).filter(Boolean)));
@@ -601,9 +606,9 @@
     return `<div class="card">
       <h2>Mục tiêu bài học (Can-do)</h2>
       <ul class="cando">${(ls.cando || []).map(c => `<li>${esc(c)}</li>`).join("")}</ul>
-      ${ls.parts && ls.parts.length ? `<h3 style="margin-top:18px">Các phần trong chủ đề</h3><div class="parts">${ls.parts.map(p => `<div class="part"><b>${p.num}. ${esc(p.title.jp)}</b> <span class="muted small">— ${esc(p.title.vi)}</span><div class="small" style="color:var(--ink2);margin-top:4px">${esc(p.cando)}</div></div>`).join("")}</div>` : ""}
-      ${t.culture ? `<div style="margin-top:18px;padding:14px;background:var(--bg2);border-radius:12px"><b>${/ストラテジー/.test(t.culture.title) ? "Chiến lược & phát âm" : "Ngôn ngữ & văn hoá"}:</b> <span class="jp">${esc(t.culture.title)}</span><p class="small" style="margin-top:6px;color:var(--ink2)">${esc(t.culture.vi)}</p></div>` : ""}
-      <p class="small muted" style="margin-top:14px">Gợi ý học: đọc mục tiêu → học từ vựng (nghe & lặp lại) → đọc ngữ pháp → nghe hội thoại nhiều lần, thử ẩn tiếng Việt → đọc bài đọc → học kanji → làm bài luyện tập → đánh dấu hoàn thành.</p>
+      ${ls.parts && ls.parts.length ? `<h3 style="margin-top:18px">Các phần trong chủ đề</h3><div class="parts">${ls.parts.map(p => `<div class="part"><b>${p.num}. ${esc(p.title.jp)}</b> <span class="muted small">— ${esc(p.title.vi)}</span><div class="small" style="color:var(--muted);margin-top:4px">${esc(p.cando)}</div></div>`).join("")}</div>` : ""}
+      ${t.culture ? `<div style="margin-top:18px;padding:14px;background:var(--raised);border-radius:12px"><b>${/ストラテジー/.test(t.culture.title) ? "Chiến lược & phát âm" : "Ngôn ngữ & văn hoá"}:</b> <span class="jp">${esc(t.culture.title)}</span><p class="small" style="margin-top:6px;color:var(--muted)">${esc(t.culture.vi)}</p></div>` : ""}
+      <p class="small muted mt-5">Gợi ý học: đọc mục tiêu → học từ vựng (nghe & lặp lại) → đọc ngữ pháp → nghe hội thoại nhiều lần, thử ẩn tiếng Việt → đọc bài đọc → học kanji → làm bài luyện tập → đánh dấu hoàn thành.</p>
     </div>`;
   }
 
@@ -611,7 +616,7 @@
     const vocab = ls.vocab || [];
     if (!vocab.length) return `<div class="card empty">Bài này không có danh sách từ vựng.</div>`;
     return `<div class="card">
-      <div class="row between" style="margin-bottom:12px"><h2 style="margin:0">Từ vựng</h2>
+      <div class="row between mb-4"><h2 class="m-0">Từ vựng</h2>
         <div class="row"><a class="btn btn-ghost btn-sm" href="#/flashcards/${lv.id}/${ls.num}">Flashcard bài này</a><button class="btn btn-ghost btn-sm" data-say-all>Nghe tất cả</button></div></div>
       ${vocabTable(vocab, lv, ls)}
     </div>`;
@@ -660,7 +665,7 @@
       <div class="chips">${mode === "sach"
         ? levels.map(lv => `<button class="chip ${lv.id === key ? "active" : ""}" data-go="#/vocab/sach/${lv.id}">${esc(lv.code)} ${esc(lv.name)}</button>`).join("")
         : JF_THEMES.map(th => `<button class="chip ${String(th.id) === String(key) ? "active" : ""}" data-go="#/vocab/jf/${th.id}">${th.id}. ${esc(th.name)}</button>`).join("")}</div>
-      <div class="card" style="margin-bottom:16px">
+      <div class="card mb-6">
         <div class="row between"><div><b>${esc(headNote)}</b><div class="small muted"><span id="vocabCount">${total}</span> từ</div></div>
           <div class="row"><input type="search" id="vocabFilter" placeholder="Lọc nhanh: tiếng Nhật, kana, romaji, nghĩa…" style="max-width:280px" value="${esc(q)}">
           <select id="vocabType" style="max-width:170px"><option value="">Tất cả loại từ</option>${Object.entries(TYPE_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div></div>
@@ -668,7 +673,7 @@
       ${groups.length ? groups.map(({ lv, t }) => { const vs = topicVocab(lv, t); return `
         <div class="card vocab-group" style="--lv:${lv.color}">
           <div class="topic-head"><span class="topic-num">${t.num}</span><div><h3>${lvBadge(lv)} ${esc(t.title.jp)}</h3><small>${esc(t.title.vi)}${t.title.en ? " · " + esc(t.title.en) : ""} · ${t.lessons.map(l => `Bài ${l.num}`).join(", ")}</small></div>
-            <span style="flex:1"></span><span class="row"><span class="small muted group-count">${vs.length} từ</span><a class="btn btn-ghost btn-sm" href="#/flashcards/${lv.id}/t${t.num}">Flashcard</a><a class="btn btn-ghost btn-sm" href="#/level/${lv.id}">Mở chủ đề</a></span></div>
+            <span class="flex-1"></span><span class="row"><span class="small muted group-count">${vs.length} từ</span><a class="btn btn-ghost btn-sm" href="#/flashcards/${lv.id}/t${t.num}">Flashcard</a><a class="btn btn-ghost btn-sm" href="#/level/${lv.id}">Mở chủ đề</a></span></div>
           ${vocabTable(vs, lv, null, true)}
           <div class="empty hidden group-empty">Không có từ phù hợp bộ lọc.</div>
         </div>`; }).join("") : `<div class="card empty">Chưa có chủ đề nào trong nhóm này.</div>`}`;
@@ -699,7 +704,7 @@
         <div class="g-pat">${i + 1}. ${esc(x.pattern)}</div>
         <div class="g-mean">${esc(x.meaning)}</div>
         <div class="g-exp">${esc(x.explain)}</div>
-        <div class="g-ex">${(x.examples || []).map(e => `<div><span class="jp">${esc(e.jp)}</span> ${spk(e.jp)}<div class="vi">${esc(e.vi)}</div></div>`).join("")}</div>
+        <div class="g-ex">${(x.examples || []).map(grammarExample).join("")}</div>
       </div>`).join("")}
     </div>`;
   }
@@ -709,12 +714,12 @@
     if (!d || !d.lines || !d.lines.length) return `<div class="card empty">Bài này không có hội thoại.</div>`;
     const speakers = [...new Set(d.lines.map(l => l.s))];
     return `<div class="card">
-      <div class="row between" style="margin-bottom:14px"><div><h2 style="margin:0">Hội thoại: <span class="jp">${esc(d.title.jp)}</span></h2><div class="muted small">${esc(d.title.vi)}</div></div>
+      <div class="row between mb-5"><div><h2 class="m-0">Hội thoại: <span class="jp">${esc(d.title.jp)}</span></h2><div class="muted small">${esc(d.title.vi)}</div></div>
         <div class="row"><button class="btn btn-ghost btn-sm" id="playDialogue">▶ Phát toàn bộ</button><button class="btn btn-ghost btn-sm" id="toggleVi">Ẩn tiếng Việt</button></div></div>
       <div class="dlg" id="dlg">
         ${d.lines.map(l => !l.jp ? `<div class="muted small" style="text-align:center;padding:6px 0"><span class="jp">${esc(l.s || "")}</span> ${esc(l.vi || "")}</div>` : `<div class="dlg-line ${speakers.indexOf(l.s) % 2 ? "r" : ""}"><span class="sp" title="${esc(l.s)}">${esc(l.s.slice(0, 2))}</span><div class="bub"><div class="jp">${esc(l.jp)} ${spk(l.jp)}</div><div class="vi">${esc(l.vi)}</div></div></div>`).join("")}
       </div>
-      <p class="small muted" style="margin-top:14px">Mẹo: nghe từng câu, lặp lại theo (shadowing), rồi ẩn tiếng Việt và thử tự dịch.</p>
+      <p class="small muted mt-5">Mẹo: nghe từng câu, lặp lại theo (shadowing), rồi ẩn tiếng Việt và thử tự dịch.</p>
     </div>`;
   }
 
@@ -722,7 +727,7 @@
     const r = ls.reading;
     if (!r || !r.jp) return `<div class="card empty">Bài này không có bài đọc.</div>`;
     return `<div class="card">
-      <div class="row between" style="margin-bottom:14px"><div><h2 style="margin:0">Bài đọc: <span class="jp">${esc(r.title.jp)}</span></h2><div class="muted small">${esc(r.title.vi)}</div></div>
+      <div class="row between mb-5"><div><h2 class="m-0">Bài đọc: <span class="jp">${esc(r.title.jp)}</span></h2><div class="muted small">${esc(r.title.vi)}</div></div>
         <div class="row"><button class="btn btn-ghost btn-sm" id="readAll">Đọc toàn bài</button><button class="btn btn-ghost btn-sm" id="toggleTrans">Xem bản dịch</button></div></div>
       <div class="reading">${esc(r.jp)}</div>
       <div class="reading-vi hidden" id="readingVi">${esc(r.vi)}</div>
@@ -734,7 +739,7 @@
     if (!k.length) return `<div class="card empty">Bài này chưa học kanji mới.</div>`;
     return `<div class="card"><h2>漢 Kanji của bài</h2>
       <div class="kanji-grid">${k.map(x => kanjiCard(x, ls.level.id, ls.num)).join("")}</div>
-      <p class="small muted" style="margin-top:14px">Nhấn vào thẻ để xem âm Hán Việt, cấu tạo bộ phận và thứ tự nét. Âm On (音読み) viết katakana, âm Kun (訓読み) viết hiragana.</p>
+      <p class="small muted mt-5">Nhấn vào thẻ để xem âm Hán Việt, cấu tạo bộ phận và thứ tự nét. Âm On (音読み) viết katakana, âm Kun (訓読み) viết hiragana.</p>
     </div>`;
   }
   const kanjiChars = k => [...k].filter(c => RE_KANJI.test(c));
@@ -830,19 +835,19 @@
       ? ki.g.map(([e, idx], gi) => { const m = partMeaning(e, map); return `<div class="kd-part"><span class="kd-dot" style="background:${PART_COLORS[gi % PART_COLORS.length]}"></span><span class="jp">${esc(e)}</span><span>${esc(m || "—")}</span><span class="muted small">nét ${idx.map(i => i + 1).join(", ")}</span></div>`; }).join("")
       : "";
     body.innerHTML = `
-      ${chars.length > 1 ? `<div class="chips" style="margin-bottom:12px">${chars.map((x, i) => `<button class="chip ${i === which ? "active" : ""}" data-kswitch="${i}">${esc(x)}</button>`).join("")}</div>` : ""}
+      ${chars.length > 1 ? `<div class="chips mb-4">${chars.map((x, i) => `<button class="chip ${i === which ? "active" : ""}" data-kswitch="${i}">${esc(x)}</button>`).join("")}</div>` : ""}
       <div class="kd-head"><div class="kd-big jp">${esc(c)}</div><div style="min-width:0">
         <div class="kd-vi">${esc(info ? info.vi : "")}</div>
         <div class="small muted">Hán Việt: <b>${esc(hvLabel(c) || "—")}</b>${ki ? ` · ${ki.n} nét` : ""}${ki && ki.r ? ` · bộ <span class="jp">${esc(ki.r)}</span>` : ""}</div>
         ${info ? `<div class="small muted jp" style="margin-top:2px">${info.on ? "On: " + esc(info.on) : ""}${info.on && info.kun ? " · " : ""}${info.kun ? "Kun: " + esc(info.kun) : ""}</div>` : ""}
-        <div class="row" style="margin-top:10px">${spk(readingOf(info, c), "btn-ghost")}<a class="btn btn-primary btn-sm" href="#/write/${encodeURIComponent(c)}${lvId ? "/" + lvId + "/" + lsNum : ""}">Luyện viết</a></div>
+        <div class="row mt-3">${spk(readingOf(info, c), "btn-ghost")}<a class="btn btn-primary btn-sm" href="#/write/${encodeURIComponent(c)}${lvId ? "/" + lvId + "/" + lsNum : ""}">Luyện viết</a></div>
       </div></div>
       ${kanjiStory(c, info, map)}
-      <div class="kd-grid"><div>${strokeDiagram(c)}</div><div><h3>Cấu tạo</h3>${parts}<p class="small" style="margin-top:10px">${esc(kanjiDesc(c, map))}</p></div></div>
+      <div class="kd-grid"><div>${strokeDiagram(c)}</div><div><h3>Cấu tạo</h3>${parts}<p class="small mt-3">${esc(kanjiDesc(c, map))}</p></div></div>
       <h3>Thứ tự nét</h3>${strokeSteps(c)}
       ${info && info.ex ? `<h3>Ví dụ</h3><p class="jp">${esc(info.ex)}</p>` : ""}
-      ${words.length ? `<h3>Từ trong giáo trình có chữ này</h3><div class="kd-words">${words.map(v => `<a href="#/lesson/${v.level.id}/${v.lesson.num}/tuvung"><span class="jp">${esc(v.jp)}</span> <span class="muted small">${esc(v.kana && v.kana !== v.jp ? v.kana + " · " : "")}${esc(v.vi)}</span></a>`).join("")}</div>` : ""}
-      <p class="small muted" style="margin-top:14px">Dữ liệu nét: KanjiVG (CC BY-SA 3.0). Mỗi màu trong sơ đồ là một bộ phận cấu tạo.<span class="kd-img-credit" hidden> Hình minh hoạ sưu tầm từ <a href="https://trungtamnhatngu.edu.vn/blog/minh-hoa-kanji-tieng-nhat-sinh-dong-p1-2089/" target="_blank" rel="noopener">trungtamnhatngu.edu.vn</a>, chỉ dùng cho mục đích học tập phi lợi nhuận.</span></p>`;
+      ${words.length ? `<h3>Từ trong giáo trình có chữ này</h3><div class="kd-words">${words.map(v => `<a href="#/lesson/${v.level.id}/${v.lesson.num}/tuvung"><span class="jp">${esc(v.jp)}</span> <span class="muted small">${kanaSuffix(v)}${esc(v.vi)}</span></a>`).join("")}</div>` : ""}
+      <p class="small muted mt-5">Dữ liệu nét: KanjiVG (CC BY-SA 3.0). Mỗi màu trong sơ đồ là một bộ phận cấu tạo.<span class="kd-img-credit" hidden> Hình minh hoạ sưu tầm từ <a href="https://trungtamnhatngu.edu.vn/blog/minh-hoa-kanji-tieng-nhat-sinh-dong-p1-2089/" target="_blank" rel="noopener">trungtamnhatngu.edu.vn</a>, chỉ dùng cho mục đích học tập phi lợi nhuận.</span></p>`;
     $$("[data-kswitch]", body).forEach(b => b.addEventListener("click", () => kanjiDetail(chars, kFull, lvId, lsNum, +b.dataset.kswitch)));
     loadIllus(body);
   }
@@ -895,11 +900,11 @@
       container.innerHTML = `<div class="quiz-box">
         <div class="quiz-meta"><span>Câu <b>${i + 1}</b>/${total}</span><span>Điểm: <b>${score}</b> · Chuỗi đúng: <b>${streak}</b></span></div>
         <div class="progress"><div style="width:${i / total * 100}%"></div></div>
-        <div class="quiz-prompt" style="margin-top:16px">${esc(qq.prompt)}</div>
+        <div class="quiz-prompt mt-6">${esc(qq.prompt)}</div>
         <div class="quiz-q ${qq.q && qq.q.length <= 4 ? "big" : ""}">${esc(qq.q)} ${qq.say ? spk(qq.say) : ""}</div>
         <div class="quiz-opts">${qq.options.map(o => `<button data-opt="${esc(o)}" ${qq.jpOptions ? 'lang="ja"' : ""}>${esc(o)}</button>`).join("")}</div>
         <div id="qExplain"></div>
-        <div style="margin-top:14px"><button class="btn btn-primary hidden" id="qNext">Câu tiếp →</button></div>
+        <div class="mt-5"><button class="btn btn-primary hidden" id="qNext">Câu tiếp →</button></div>
       </div>`;
       if (qq.say && ttsEnabled) speak(qq.say);
       $$(".quiz-opts button", container).forEach(b => b.addEventListener("click", () => {
@@ -920,7 +925,7 @@
       else if (pct >= 0.7) { emoji = "Rất tốt"; msg = "Tiếp tục phát huy nhé."; }
       else if (pct >= 0.4) { emoji = "Khá"; msg = "Ôn lại từ vựng rồi thử lại nhé."; }
       else { emoji = "Cần ôn thêm"; msg = "Học flashcard trước rồi quay lại nhé."; }
-      container.innerHTML = `<div class="quiz-box quiz-result"><span class="big">${emoji}: ${score}/${total}</span><p class="muted">Chuỗi đúng dài nhất ${best} · ${msg}</p><p style="margin-top:14px"><button class="btn btn-primary" id="qAgain">Làm lại</button></p></div>`;
+      container.innerHTML = `<div class="quiz-box quiz-result"><span class="big">${emoji}: ${score}/${total}</span><p class="muted">Chuỗi đúng dài nhất ${best} · ${msg}</p><p class="mt-5"><button class="btn btn-primary" id="qAgain">Làm lại</button></p></div>`;
       $("#qAgain", container).addEventListener("click", () => { i = 0; score = 0; streak = 0; best = 0; shuffle(questions); render(); });
       touchStreak(); if (onFinish) onFinish(score, total);
     };
@@ -942,7 +947,7 @@
       <div class="chips">
         <button class="chip ${mode === "hira" ? "active" : ""}" data-go="#/kana/hira/${sub}">ひ Hiragana</button>
         <button class="chip ${mode === "kata" ? "active" : ""}" data-go="#/kana/kata/${sub}">カ Katakana</button>
-        <span style="flex:1"></span>
+        <span class="flex-1"></span>
         <button class="chip ${sub === "table" ? "active" : ""}" data-go="#/kana/${mode}/table">Bảng chữ</button>
         <button class="chip ${sub === "quiz" ? "active" : ""}" data-go="#/kana/${mode}/quiz">Luyện tập</button>
       </div>
@@ -977,7 +982,7 @@
     view.innerHTML = `
       <div class="page-head"><h1>Kanji theo giáo trình</h1><p>${allKanji().length} chữ kanji xuất hiện trong các bài học, sắp theo thứ tự học. Nhấn thẻ để xem Hán Việt, cấu tạo và thứ tự nét.</p></div>
       <div class="chips"><button class="chip ${levelId === "all" ? "active" : ""}" data-go="#/kanji/all">Tất cả</button>${LEVELS().map(lv => `<button class="chip ${levelId === lv.id ? "active" : ""}" data-go="#/kanji/${lv.id}">${esc(lv.code)} ${esc(lv.name)}</button>`).join("")}</div>
-      <div class="card" style="margin-bottom:16px"><input type="search" id="kanjiSearch" placeholder="Tìm kanji theo chữ, âm đọc hoặc nghĩa tiếng Việt…" value="${esc(q)}"></div>
+      <div class="card mb-6"><input type="search" id="kanjiSearch" placeholder="Tìm kanji theo chữ, âm đọc hoặc nghĩa tiếng Việt…" value="${esc(q)}"></div>
       <div id="kanjiList"></div>`;
     const renderList = (filter) => {
       const f = filter.trim().toLowerCase(), fn = vnorm(f);
@@ -986,7 +991,7 @@
       // nhóm theo bài
       const groups = new Map();
       for (const k of items) { const gk = `${k.level.id}:${k.lesson.num}`; if (!groups.has(gk)) groups.set(gk, { level: k.level, lesson: k.lesson, items: [] }); groups.get(gk).items.push(k); }
-      $("#kanjiList").innerHTML = [...groups.values()].map(g => `<div class="card"><div class="row between" style="margin-bottom:12px"><h3 style="margin:0">${lvBadge(g.level)} Bài ${g.lesson.num}: <span class="jp">${esc(g.lesson.title.jp)}</span></h3><a class="small" href="#/lesson/${g.level.id}/${g.lesson.num}/kanji">Mở bài học →</a></div><div class="kanji-grid">${g.items.map(x => kanjiCard(x, g.level.id, g.lesson.num)).join("")}</div></div>`).join("");
+      $("#kanjiList").innerHTML = [...groups.values()].map(g => `<div class="card"><div class="row between mb-4"><h3 class="m-0">${lvBadge(g.level)} Bài ${g.lesson.num}: <span class="jp">${esc(g.lesson.title.jp)}</span></h3><a class="small" href="#/lesson/${g.level.id}/${g.lesson.num}/kanji">Mở bài học →</a></div><div class="kanji-grid">${g.items.map(x => kanjiCard(x, g.level.id, g.lesson.num)).join("")}</div></div>`).join("");
     };
     renderList(q);
     const renderLater = debounce(v => { if ($("#kanjiList")) renderList(v); }, 120); onLeave(renderLater.cancel);
@@ -1012,9 +1017,9 @@
     view.innerHTML = `
       <div class="page-head"><h1>Flashcard</h1><p>Lật thẻ để xem nghĩa. Đánh giá 「Đã nhớ」 hoặc 「Chưa nhớ」 để hệ thống ưu tiên lặp lại từ khó.</p></div>
       <div class="chips">${scopes.map(s => `<button class="chip ${s.id === scope ? "active" : ""}" data-go="#/flashcards/${s.id}">${esc(s.label)}</button>`).join("")}</div>
-      ${lv ? `<div class="row" style="margin-bottom:16px"><select id="fcLesson" style="max-width:420px"><option value="">Tất cả bài của ${esc(lv.name)} (${allVocab(l => l.id === lv.id).length} từ)</option>${topicOpts}${lessons.map(l => `<option value="${l.num}" ${String(l.num) === String(num) ? "selected" : ""}>Bài ${l.num}: ${esc(l.title.jp)} (${(l.vocab || []).length} từ)</option>`).join("")}</optgroup></select>
+      ${lv ? `<div class="row mb-6"><select id="fcLesson" style="max-width:420px"><option value="">Tất cả bài của ${esc(lv.name)} (${allVocab(l => l.id === lv.id).length} từ)</option>${topicOpts}${lessons.map(l => `<option value="${l.num}" ${String(l.num) === String(num) ? "selected" : ""}>Bài ${l.num}: ${esc(l.title.jp)} (${(l.vocab || []).length} từ)</option>`).join("")}</optgroup></select>
         <label class="small row"><input type="checkbox" id="fcReverse"> Mặt trước là tiếng Việt</label>
-        <label class="small row"><input type="checkbox" id="fcHard"> Chỉ từ 「Chưa nhớ」</label></div>` : `<div class="row" style="margin-bottom:16px"><label class="small row"><input type="checkbox" id="fcReverse"> Mặt trước là tiếng Việt</label></div>`}
+        <label class="small row"><input type="checkbox" id="fcHard"> Chỉ từ 「Chưa nhớ」</label></div>` : `<div class="row mb-6"><label class="small row"><input type="checkbox" id="fcReverse"> Mặt trước là tiếng Việt</label></div>`}
       <div id="fcArea"></div>`;
     if (lv) $("#fcLesson").addEventListener("change", e => location.hash = `#/flashcards/${scope}/${e.target.value}`);
     let reverse = false, hardOnly = false;
@@ -1029,7 +1034,7 @@
       let i = 0, known = 0;
       const area = $("#fcArea");
       const render = () => {
-        if (i >= deck.length) { area.innerHTML = `<div class="card quiz-box quiz-result"><span class="big">Đã ôn ${deck.length} thẻ</span><p class="muted">Nhớ ${known} · Chưa nhớ ${deck.length - known}</p><p style="margin-top:14px"><button class="btn btn-primary" id="fcAgain">Ôn lại</button></p></div>`; $("#fcAgain").addEventListener("click", start); touchStreak(); return; }
+        if (i >= deck.length) { area.innerHTML = `<div class="card quiz-box quiz-result"><span class="big">Đã ôn ${deck.length} thẻ</span><p class="muted">Nhớ ${known} · Chưa nhớ ${deck.length - known}</p><p class="mt-5"><button class="btn btn-primary" id="fcAgain">Ôn lại</button></p></div>`; $("#fcAgain").addEventListener("click", start); touchStreak(); return; }
         const c = deck[i];
         const front = reverse ? c.vi : c.jp, back = reverse ? c.jp : c.vi;
         area.innerHTML = `<div class="flash-wrap">
@@ -1039,8 +1044,8 @@
           </div></div>
           <div class="flash-controls">
             <button class="btn btn-ghost" id="fcNo">Chưa nhớ</button>
-            <button class="btn btn-indigo" id="fcSay">Nghe</button>
-            <button class="btn btn-primary" id="fcYes">✓ Đã nhớ</button>
+            <button class="btn btn-ghost" id="fcSay">Nghe</button>
+            <button class="btn btn-primary" id="fcYes">Đã nhớ</button>
           </div>
           <div class="muted small">Thẻ ${i + 1} / ${deck.length} · <a href="#/lesson/${c.level.id}/${c.lesson.num}/tuvung">Mở bài ${c.lesson.num}</a></div>
         </div>`;
@@ -1068,7 +1073,7 @@
     if (!types.some(t => t[0] === type)) type = "vocab"; // chỉ nhận giá trị hợp lệ từ URL
     view.innerHTML = `
       <div class="page-head"><h1>Kiểm tra</h1><p>Bài kiểm tra 15 câu được tạo ngẫu nhiên từ nội dung của cấp độ đã chọn.</p></div>
-      <div class="chips">${LEVELS().map(l => `<button class="chip ${l.id === lv.id ? "active" : ""}" data-go="#/quiz/${l.id}/${type}">${esc(l.code)} ${esc(l.name)}</button>`).join("")}</div>
+      <div class="chips">${levelChips(lv.id, l => `#/quiz/${l.id}/${type}`)}</div>
       <div class="chips">${types.map(([id, label]) => `<button class="chip ${id === type ? "active" : ""}" data-go="#/quiz/${lv.id}/${id}">${label}</button>`).join("")}</div>
       <div class="card"><div id="globalQuiz"></div></div>`;
     const pool = allVocab(l => l.id === lv.id);
@@ -1149,22 +1154,22 @@
   /* ---- Hỏi AI (Gemini qua Firebase AI Logic) ---- */
   function aiCard(q, emphasize) {
     if (!window.AI) return "";
-    return `<div class="card ai-card" id="aiCard"><div class="row between" style="gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:200px"><b>${emphasize ? "Không có trong giáo trình?" : "Không thấy đúng từ bạn cần?"}</b><div class="small muted">Hỏi Gemini về “${esc(q)}”: nghĩa, cách đọc, loại từ, ví dụ. Miễn phí, cần đăng nhập tài khoản đám mây. Hôm nay còn ${AI.quotaLeft()}/${AI.DAILY_LIMIT} lượt.</div></div><button class="btn ${emphasize ? "btn-primary" : "btn-ghost"} btn-sm" id="aiAsk">Hỏi AI</button></div><div id="aiOut"></div></div>`;
+    return `<div class="card ai-card" id="aiCard"><div class="row between" style="gap:12px;flex-wrap:wrap"><div class="flex-fill"><b>${emphasize ? "Không có trong giáo trình?" : "Không thấy đúng từ bạn cần?"}</b><div class="small muted">Hỏi Gemini về “${esc(q)}”: nghĩa, cách đọc, loại từ, ví dụ. Miễn phí, cần đăng nhập tài khoản đám mây. Hôm nay còn ${AI.quotaLeft()}/${AI.DAILY_LIMIT} lượt.</div></div><button class="btn ${emphasize ? "btn-primary" : "btn-ghost"} btn-sm" id="aiAsk">Hỏi AI</button></div><div id="aiOut"></div></div>`;
   }
   function renderAI(q, data) {
     const out = $("#aiOut"); if (!out) return;
-    if (!data.found) { out.innerHTML = `<div class="empty" style="margin-top:12px">AI không nhận ra “${esc(q)}” là một từ có nghĩa. Thử viết cách khác.</div>`; return; }
+    if (!data.found) { out.innerHTML = `<div class="empty mt-4">AI không nhận ra “${esc(q)}” là một từ có nghĩa. Thử viết cách khác.</div>`; return; }
     out.innerHTML = `<div class="ai-results">${data.entries.map(e => `
       <div class="result ai-entry">
         <div class="r-jp">${esc(e.jp)}<small>${esc(e.kana && e.kana !== e.jp ? e.kana + " · " : "")}${esc(e.romaji)}</small></div>
         <div class="r-vi">${esc(e.vi)} ${e.type ? `<span class="tag">${esc(e.type)}</span>` : ""}${e.level ? ` <span class="tag">${esc(e.level)}</span>` : ""}
           ${e.hanviet ? `<div class="small muted">Hán Việt: ${esc(e.hanviet)}</div>` : ""}
           ${e.examples.length ? `<div class="ai-ex">${e.examples.map(x => `<div><span class="jp">${esc(x.jp)}</span> ${spk(x.jp)}<div class="small muted">${esc(x.vi)}</div></div>`).join("")}</div>` : ""}
-          ${e.note ? `<div class="small muted" style="margin-top:4px">${esc(e.note)}</div>` : ""}
+          ${e.note ? `<div class="small muted mt-1">${esc(e.note)}</div>` : ""}
         </div>
         ${spk(e.kana || e.jp)}
       </div>`).join("")}</div>
-      <p class="small muted" style="margin-top:10px">${data.fromCache ? "Kết quả đã lưu từ lần hỏi trước." : "Trả lời bởi Gemini."} AI có thể sai, hãy đối chiếu khi cần.</p>`;
+      <p class="small muted mt-3">${data.fromCache ? "Kết quả đã lưu từ lần hỏi trước." : "Trả lời bởi Gemini."} AI có thể sai, hãy đối chiếu khi cần.</p>`;
   }
   function wireAI(q) {
     const btn = $("#aiAsk"); if (!btn || !window.AI) return;
@@ -1173,7 +1178,7 @@
       if (!AUTH.cloudUser()) { toast("Đăng nhập bằng email hoặc Google để dùng Hỏi AI"); location.hash = "#/login"; return; }
       btn.disabled = true; btn.textContent = "Đang hỏi…";
       try { const data = await AI.lookup(q); if ($("#aiAsk") !== btn) return; btn.remove(); renderAI(q, data); }
-      catch (e) { if ($("#aiAsk") !== btn) return; btn.disabled = false; btn.textContent = "Hỏi AI"; const out = $("#aiOut"); if (out) out.innerHTML = `<div class="empty" style="margin-top:12px">${esc(e.message)}</div>`; }
+      catch (e) { if ($("#aiAsk") !== btn) return; btn.disabled = false; btn.textContent = "Hỏi AI"; const out = $("#aiOut"); if (out) out.innerHTML = `<div class="empty mt-4">${esc(e.message)}</div>`; }
     });
   }
 
@@ -1183,13 +1188,13 @@
   async function search(q = "") {
     setTitle("Tra cứu");
     const token = navToken;
-    view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu…</div>`;
+    view.innerHTML = spinnerCard();
     await Promise.all([MARUGOTO.load("all"), MARUGOTO.loadKanji(), MARUGOTO.loadScript(...SCRIPTS.dict), MARUGOTO.loadScript(...SCRIPTS.ai).catch(() => {})]);
     if (token !== navToken) return;
     view.innerHTML = `
       <div class="page-head"><h1>Tra cứu</h1><p>Tìm từ vựng, kanji và mẫu ngữ pháp trong toàn bộ giáo trình, kèm từ điển bổ sung ${window.DICT_EXTRA ? window.DICT_EXTRA.reduce((n, [, i]) => n + i.length, 0) : 0} từ thông dụng. Gõ tiếng Nhật, kana, romaji hoặc tiếng Việt (có dấu hay không dấu đều được).</p></div>
       <div class="card"><input type="search" id="searchBox" placeholder="Ví dụ: たべます, taberu, ăn, con gà, 食べ, ～たいです…" value="${esc(q)}" autofocus></div>
-      <div id="searchResults" style="margin-top:16px"></div>`;
+      <div class="mt-6" id="searchResults"></div>`;
     const { index, grammar, kanjiList } = searchData();
     const run = (sraw) => {
       const raw = sraw.trim();
@@ -1219,8 +1224,8 @@
         ? `<div class="r-src"><span class="tag">Từ điển bổ sung</span> <span class="muted small">${esc(v.extra)}</span></div>`
         : `<div class="r-src">${v.srcs.slice(0, 4).map(x => `<a href="#/lesson/${x.level.id}/${x.lesson.num}/tuvung">${esc(x.level.code)} · Bài ${x.lesson.num}</a>`).join("<span class=\"muted\"> · </span>")}${v.srcs.length > 4 ? `<span class="muted small"> +${v.srcs.length - 4}</span>` : ""}</div>`;
       $("#searchResults").innerHTML = `
-        ${note ? `<p class="small muted" style="margin-bottom:10px">${note}</p>` : ""}
-        <div class="card"><h2>Từ vựng (${vr.length})</h2>${vr.length ? vr.map(v => `<div class="result"><div class="r-jp">${esc(v.jp)}<small>${esc(v.kana && v.kana !== v.jp ? v.kana + " · " : "")}${esc(v.romaji || "")}</small></div><div class="r-vi">${esc(v.vi)} ${v.type ? `<span class="tag">${esc(v.type)}</span>` : ""}</div>${spk(v.kana || v.jp)}${src(v)}</div>`).join("") : `<div class="empty">Không tìm thấy từ vựng. Thử gõ không dấu, dạng từ điển (ăn, đi) hoặc bỏ loại từ (gà thay vì con gà).</div>`}</div>
+        ${note ? `<p class="small muted mb-3">${note}</p>` : ""}
+        <div class="card"><h2>Từ vựng (${vr.length})</h2>${vr.length ? vr.map(v => `<div class="result"><div class="r-jp">${esc(v.jp)}<small>${kanaSuffix(v)}${esc(v.romaji || "")}</small></div><div class="r-vi">${esc(v.vi)} ${v.type ? `<span class="tag">${esc(v.type)}</span>` : ""}</div>${spk(v.kana || v.jp)}${src(v)}</div>`).join("") : `<div class="empty">Không tìm thấy từ vựng. Thử gõ không dấu, dạng từ điển (ăn, đi) hoặc bỏ loại từ (gà thay vì con gà).</div>`}</div>
         ${kr.length ? `<div class="card"><h2>Kanji (${kr.length})</h2><div class="kanji-grid">${kr.slice(0, 24).map(x => kanjiCard(x, x.level.id, x.lesson.num)).join("")}</div></div>` : ""}
         <div class="card"><h2>Ngữ pháp (${gr.length})</h2>${gr.length ? gr.map(g => `<div class="result"><div class="r-jp">${esc(g.pattern)}</div><div class="r-vi">${esc(g.meaning)}<div class="small muted">${esc((g.explain || "").slice(0, 120))}${(g.explain || "").length > 120 ? "…" : ""}</div></div><div class="r-src"><a href="#/lesson/${g.level.id}/${g.lesson.num}/nguphap">${esc(g.level.code)} · Bài ${g.lesson.num}</a></div></div>`).join("") : `<div class="empty">Không tìm thấy mẫu ngữ pháp.</div>`}</div>
         ${aiCard(raw, vr.length === 0)}`;
@@ -1250,7 +1255,7 @@
         <div class="stat"><b>${srsHard}</b><span>từ cần ôn thêm</span></div>
       </div>
       <div class="card"><h2>Theo cấp độ</h2>
-        ${LEVELS().map(lv => { const p = levelProgress(lv); return `<div style="margin-bottom:14px"><div class="row between"><span>${lvBadge(lv)} <b>${esc(lv.name)}</b> <span class="muted small">${esc(lv.nameJp)}</span></span><span class="small muted">${p.done}/${p.total} bài · ${p.pct}%</span></div><div class="progress" style="margin-top:6px"><div style="width:${p.pct}%;background:${lv.color}"></div></div></div>`; }).join("")}
+        ${LEVELS().map(lv => { const p = levelProgress(lv); return `<div class="mb-5"><div class="row between"><span>${lvBadge(lv)} <b>${esc(lv.name)}</b> <span class="muted small">${esc(lv.nameJp)}</span></span><span class="small muted">${p.done}/${p.total} bài · ${p.pct}%</span></div><div class="progress mt-2"><div style="width:${p.pct}%;background:${lv.color}"></div></div></div>`; }).join("")}
       </div>
       <div class="card"><h2>Kết quả luyện tập theo bài</h2>
         ${quizzes.length ? `<table class="vtable"><tbody>${quizzes.map(([k, v]) => { const [lid, n] = k.split(":"); const r = findLesson(lid, n); if (!r) return ""; return `<tr><td>${lvBadge(r.lesson.level)} Bài ${n}</td><td class="jp"><a href="#/lesson/${lid}/${n}/luyentap">${esc(r.lesson.title.jp)}</a></td><td>Tốt nhất: <b>${v.best}/${v.total}</b></td><td class="muted">Lần cuối: ${v.last}/${v.total}</td></tr>`; }).join("")}</tbody></table>` : `<div class="empty">Chưa làm bài luyện tập nào.</div>`}
@@ -1264,7 +1269,7 @@
           : `<p class="small">Bạn đang dùng ở chế độ <b>khách</b>: dữ liệu chỉ lưu trên trình duyệt này. <a href="#/login">Đăng nhập hoặc tạo hồ sơ</a> để tách riêng tiến độ cho từng người${AUTH.hasCloudConfig() ? " và đồng bộ giữa các thiết bị" : ""}.</p>`; })()}
       </div>
       <div class="card"><h2>Dữ liệu</h2>
-        <div class="row"><button class="btn btn-ghost btn-sm" id="exportBtn">Xuất tiến độ (JSON)</button><label class="btn btn-ghost btn-sm" for="importFile">Nhập tiến độ</label><input type="file" id="importFile" accept="application/json" class="hidden"><button class="btn btn-ghost btn-sm" id="resetBtn" style="color:var(--red)">Xoá toàn bộ tiến độ</button></div>
+        <div class="row"><button class="btn btn-ghost btn-sm" id="exportBtn">Xuất tiến độ (JSON)</button><label class="btn btn-ghost btn-sm" for="importFile">Nhập tiến độ</label><input type="file" id="importFile" accept="application/json" class="hidden"><button class="btn btn-ghost btn-sm" id="resetBtn" style="color:var(--accent)">Xoá toàn bộ tiến độ</button></div>
       </div>`;
     $("#exportBtn").addEventListener("click", () => { const a = document.createElement("a"); a.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(store, null, 2)); a.download = "marugoto-tien-do.json"; a.click(); });
     $("#importFile").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { store = mergeStore(JSON.parse(rd.result)); save(); applyTheme(); renderStreak(); toast("Đã nhập tiến độ"); progress(); } catch { toast("File không hợp lệ"); } }; rd.readAsText(f); });
@@ -1309,7 +1314,7 @@
     if (!u) { box.innerHTML = `<a class="user-chip" href="#/login"><span class="avatar">?</span><span class="ut"><b>Khách</b><small>Nhấn để đăng nhập</small></span></a>`; return; }
     const st = AUTH.syncState();
     const sync = u.kind === "cloud" ? ({ idle: "đã đồng bộ", saving: "đang lưu…", saved: "đã đồng bộ", error: "lỗi đồng bộ", offline: "ngoại tuyến" }[st] || "") : "lưu trên thiết bị";
-    box.innerHTML = `<a class="user-chip" href="#/login" title="Tài khoản">${u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="">` : `<span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span>`}<span class="ut"><b>${esc(u.name)}</b><small>${sync}</small></span></a><button class="icon-btn" id="logoutBtn" title="Đăng xuất">⎋</button>`;
+    box.innerHTML = `<a class="user-chip" href="#/login" title="Tài khoản">${u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="">` : `<span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span>`}<span class="ut"><b>${esc(u.name)}</b><small>${sync}</small></span></a><button class="icon-btn" id="logoutBtn" title="Đăng xuất" aria-label="Đăng xuất"><svg width="16" height="16" viewBox="0 0 24 24" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></svg></button>`;
     $("#logoutBtn").addEventListener("click", () => { AUTH.logout().catch(console.error); });
   }
   AUTH.onSync(renderUserBox);

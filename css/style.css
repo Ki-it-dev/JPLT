@@ -20,9 +20,6 @@
   --vi:"Be Vietnam Pro","Segoe UI",system-ui,-apple-system,sans-serif;
   --ease-out:cubic-bezier(.22,1,.36,1); --t-press:120ms; --t-hover:150ms; --t-ui:200ms;
   /* tên cũ còn dùng trong JS/inline */
-  --bg:var(--ground); --bg2:var(--raised); --card:var(--surface); --ink:var(--text); --ink2:var(--muted);
-  --line:var(--border); --red:var(--accent); --red-d:#a62d24; --indigo:var(--text); --gold:var(--control); --green:var(--positive);
-  --shadow:none; --radius:var(--radius-card); --radius-s:var(--radius-control);
 }
 [data-theme="dark"]{
   color-scheme:dark;
@@ -33,7 +30,6 @@
   --primary:#f2f2f2; --primary-ink:#111111;
   --positive:#3fc07a; --negative:#e5566f;
   --pill-pos-bg:#172a1d; --pill-pos-ink:#3fc07a; --pill-neg-bg:#2c1a20; --pill-neg-ink:#e5566f;
-  --red-d:#f0867c;
 }
 
 /* ---------- reset & nền tảng mobile ---------- */
@@ -48,11 +44,15 @@ img,svg,canvas{display:block;max-width:100%}
 a{color:inherit;text-decoration:none}
 button,input,select,textarea{font:inherit;color:inherit}
 button{background:none;border:0;padding:0;cursor:pointer}
-button,a,[role=button],.chip,.tab-pane .tabs button,.kana-cell,.kcard,.flash-card{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button,a,[role=button],.chip,.kana-cell,.kcard,.flash-card{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
 .jp,[lang=ja]{font-family:var(--jp)}
 .muted{color:var(--muted)} .small{font-size:var(--fs-small);line-height:18px}
 .hidden{display:none!important}
+/* tiện ích khoảng cách (thay style inline lặp lại trong app.js) */
+.mt-1{margin-top:4px}.mt-2{margin-top:6px}.mt-3{margin-top:10px}.mt-4{margin-top:12px}.mt-5{margin-top:14px}.mt-6{margin-top:16px}
+.mb-3{margin-bottom:10px}.mb-4{margin-bottom:12px}.mb-5{margin-bottom:14px}.mb-6{margin-bottom:16px}.mb-7{margin-bottom:20px}
+.m-0{margin:0}.flex-1{flex:1}.flex-fill{flex:1;min-width:200px}.row-center{justify-content:center}
 .num,table{font-variant-numeric:tabular-nums}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
@@ -101,7 +101,6 @@ button,a,[role=button],.chip,.tab-pane .tabs button,.kana-cell,.kcard,.flash-car
 .btn:active{transform:scale(.97)}
 .btn:disabled{opacity:.5;cursor:default;transform:none}
 .btn-primary{background:var(--primary);color:var(--primary-ink)}
-.btn-indigo{background:var(--surface);color:var(--text);border-color:var(--control)}
 .btn-ghost{background:var(--surface);color:var(--text);border-color:var(--control)}
 .btn-sm{height:28px;padding:0 10px;font-size:var(--fs-small)}
 .chip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border:1px solid var(--control);background:var(--surface);border-radius:var(--radius-chip);font-size:var(--fs-small);font-weight:500;color:var(--muted);transition:transform var(--t-press) var(--ease-out),background-color var(--t-hover) ease,color var(--t-hover) ease}
@@ -130,7 +129,6 @@ input::placeholder{color:var(--faint)}
 
 /* ---------- trang chủ ---------- */
 .hero{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:20px}
-.hero h1{font-size:var(--fs-title)}
 .hero p{color:var(--muted);margin-top:4px;max-width:64ch}
 .hero>div{min-width:0;max-width:100%}
 .hero .row{gap:8px}
@@ -148,7 +146,6 @@ input::placeholder{color:var(--faint)}
 .level-card .progress{margin-top:auto}
 .level-card .progress>div{background:var(--lv,var(--accent))}
 .quick{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--surface);transition:background-color var(--t-hover) ease}
-.quick .q-ico{display:none}
 .quick b{font-weight:500}
 .quick span{font-size:var(--fs-small);color:var(--muted)}
 
@@ -189,7 +186,6 @@ input::placeholder{color:var(--faint)}
 .vtable{width:100%;border-collapse:collapse}
 .vtable td{padding:8px 8px;border-top:1px solid var(--rule);vertical-align:top}
 .vtable tr:first-child td{border-top:0}
-.vtable tr.hidden{display:none}
 .vtable .v-jp{font-family:var(--jp);font-size:var(--fs-section);font-weight:500;white-space:nowrap;padding-left:0}
 .vtable .v-kana{font-family:var(--jp);font-size:var(--fs-small);color:var(--muted);display:block;font-weight:400}
 .vtable .v-ro{color:var(--faint);font-size:var(--fs-small);font-style:italic}
@@ -264,7 +260,6 @@ input::placeholder{color:var(--faint)}
 .flash-face.back .sub{color:var(--primary-ink);opacity:.75}
 .flash-face .tag{position:absolute;top:12px;left:12px;color:var(--faint);border:0;padding:0}
 .flash-controls{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
-@media (prefers-reduced-motion:reduce){.flash-inner{transition:none}}
 
 /* ---------- tra cứu ---------- */
 .result{padding:8px 0;border-top:1px solid var(--rule);display:flex;gap:12px;align-items:center}
@@ -318,7 +313,7 @@ a.tag{transition:color var(--t-hover) ease}
 .stroke-svg .grid{stroke:var(--border);stroke-width:.6;stroke-dasharray:2 2}
 .stroke-svg .bg{fill:none;stroke:var(--active);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
 .stroke-svg .st{fill:none;stroke:var(--text);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
-.stroke-svg .st.ok{stroke:var(--positive)} .stroke-svg .st.bad{stroke:var(--negative)} .stroke-svg .st.next{stroke:var(--accent)}
+.stroke-svg .st.ok{stroke:var(--positive)} .stroke-svg .st.bad{stroke:var(--negative)}
 .stroke-svg .num{font-size:7px;fill:var(--accent);font-family:var(--vi);font-weight:600}
 .write-canvas-wrap{position:relative;width:100%;max-width:340px;aspect-ratio:1;margin:0 auto}
 .write-canvas{width:100%;height:100%;display:block;border:1px solid var(--border);border-radius:var(--radius-card);background:var(--surface);touch-action:none;cursor:crosshair}
@@ -355,7 +350,7 @@ a.tag{transition:color var(--t-hover) ease}
 /* ---------- hover chỉ khi có chuột ---------- */
 @media (hover:hover) and (pointer:fine){
   .side-nav a:hover{background:var(--raised);color:var(--text)}
-  .btn-ghost:hover,.btn-indigo:hover,.icon-btn:hover{background:var(--raised)}
+  .btn-ghost:hover,.icon-btn:hover{background:var(--raised)}
   .btn-primary:hover{background:#2a2a28}
   [data-theme="dark"] .btn-primary:hover{background:#dcdcdc}
   .chip:not(.active):hover{background:var(--raised);color:var(--text)}

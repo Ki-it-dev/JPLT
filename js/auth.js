@@ -148,22 +148,22 @@
     const isFile = location.protocol === "file:";
     el.innerHTML = `
       <div class="page-head"><h1>Đăng nhập</h1><p>Mỗi người dùng có tiến độ, từ đã lưu và kết quả luyện tập riêng. ${cfg ? "Tài khoản đám mây đồng bộ dữ liệu giữa các thiết bị." : "Hiện dữ liệu được lưu trên trình duyệt này."}</p></div>
-      ${current ? `<div class="card" style="margin-bottom:16px"><div class="row between"><div>Đang đăng nhập: <b>${esc(current.name)}</b> <span class="muted small">(${current.kind === "cloud" ? "tài khoản đám mây" + (current.email ? " · " + esc(current.email) : "") : "hồ sơ trên thiết bị"})</span></div><button class="btn btn-ghost btn-sm" data-auth="logout">Đăng xuất</button></div></div>` : ""}
+      ${current ? `<div class="card mb-6"><div class="row between"><div>Đang đăng nhập: <b>${esc(current.name)}</b> <span class="muted small">(${current.kind === "cloud" ? "tài khoản đám mây" + (current.email ? " · " + esc(current.email) : "") : "hồ sơ trên thiết bị"})</span></div><button class="btn btn-ghost btn-sm" data-auth="logout">Đăng xuất</button></div></div>` : ""}
       <div class="grid grid-2">
         <div class="card">
           <h2>Hồ sơ trên thiết bị này</h2>
-          <p class="small muted" style="margin-bottom:12px">Không cần Internet. Dữ liệu nằm trong trình duyệt này; xoá dữ liệu trình duyệt sẽ mất tiến độ (hãy xuất file dự phòng ở trang Tiến độ).</p>
+          <p class="small muted mb-4">Không cần Internet. Dữ liệu nằm trong trình duyệt này; xoá dữ liệu trình duyệt sẽ mất tiến độ (hãy xuất file dự phòng ở trang Tiến độ).</p>
           ${users.length ? `<div class="user-list">${users.map(u => `<div class="user-row"><span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span><b>${esc(u.name)}</b>${u.pin ? `<span class="tag">PIN</span>` : ""}<button class="btn btn-primary btn-sm" data-auth="local-login" data-id="${u.id}" data-pin="${u.pin ? 1 : 0}">Đăng nhập</button><button class="icon-btn" title="Xoá hồ sơ" data-auth="local-delete" data-id="${u.id}"></button></div>`).join("")}</div>` : `<div class="empty small">Chưa có hồ sơ nào.</div>`}
           <form id="localRegForm" class="auth-form"><h3>Tạo hồ sơ mới</h3>
             <input type="text" name="name" placeholder="Tên của bạn" required maxlength="30">
             <input type="password" name="pin" placeholder="Mã PIN (tuỳ chọn, để trống nếu không cần)" inputmode="numeric" maxlength="20" autocomplete="off">
-            <button class="btn btn-indigo" type="submit">Tạo & đăng nhập</button>
+            <button class="btn btn-ghost" type="submit">Tạo & đăng nhập</button>
           </form>
         </div>
         <div class="card">
           <h2>Tài khoản đám mây</h2>
           ${cloudDown ? `<p class="small muted">Không tải được dịch vụ đăng nhập đám mây (kiểm tra kết nối Internet). <button class="btn btn-ghost btn-sm" data-auth="retry">Thử lại</button></p>` : cfg ? `
-            <p class="small muted" style="margin-bottom:12px">Đồng bộ tiến độ giữa máy tính và điện thoại. ${isFile ? "Đăng nhập Google cần mở trang qua địa chỉ http/https (ví dụ GitHub Pages); email/mật khẩu dùng được ngay." : ""}</p>
+            <p class="small muted mb-4">Đồng bộ tiến độ giữa máy tính và điện thoại. ${isFile ? "Đăng nhập Google cần mở trang qua địa chỉ http/https (ví dụ GitHub Pages); email/mật khẩu dùng được ngay." : ""}</p>
             <div class="chips" id="cloudTabs"><button class="chip active" data-tab="login">Đăng nhập</button><button class="chip" data-tab="register">Đăng ký</button></div>
             <form id="cloudLoginForm" class="auth-form">
               <input type="email" name="email" placeholder="Email" required autocomplete="email">
@@ -177,18 +177,18 @@
               <input type="password" name="pass" placeholder="Mật khẩu (từ 6 ký tự)" required minlength="6" autocomplete="new-password">
               <button class="btn btn-primary" type="submit">Đăng ký</button>
             </form>
-            ${isFile ? "" : `<div style="margin-top:12px"><button class="btn btn-ghost" data-auth="google">Đăng nhập bằng Google</button></div>`}
+            ${isFile ? "" : `<div class="mt-4"><button class="btn btn-ghost" data-auth="google">Đăng nhập bằng Google</button></div>`}
             <div class="auth-msg" id="cloudMsg"></div>`
           : `
-            <p class="small" style="color:var(--ink2)">Chưa được cấu hình. Để bật đăng nhập bằng email/Google và đồng bộ dữ liệu giữa các thiết bị:</p>
-            <ol class="small" style="margin:10px 0 0 18px;color:var(--ink2);line-height:1.7">
+            <p class="small" style="color:var(--muted)">Chưa được cấu hình. Để bật đăng nhập bằng email/Google và đồng bộ dữ liệu giữa các thiết bị:</p>
+            <ol class="small" style="margin:10px 0 0 18px;color:var(--muted);line-height:1.7">
               <li>Tạo project miễn phí tại <b>console.firebase.google.com</b>.</li>
               <li>Bật <b>Authentication</b> › Sign-in method: Email/Password (và Google nếu muốn).</li>
               <li>Tạo <b>Firestore Database</b> và dán quy tắc bảo mật trong README.</li>
               <li>Project settings › Your apps › Web app: chép đoạn <b>firebaseConfig</b>.</li>
               <li>Đổi tên <b>js/config.example.js</b> thành <b>js/config.js</b> rồi dán cấu hình vào.</li>
             </ol>
-            <p class="small muted" style="margin-top:10px">Xem hướng dẫn chi tiết trong README.md.</p>`}
+            <p class="small muted mt-3">Xem hướng dẫn chi tiết trong README.md.</p>`}
         </div>
       </div>
       <div class="auth-msg" id="localMsg"></div>`;
