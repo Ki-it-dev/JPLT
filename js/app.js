@@ -17,6 +17,13 @@
     const t = $("#toast"); t.textContent = msg; t.classList.add("show");
     clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 1800);
   }
+  /* Debounce có huỷ; mọi bộ đếm của trang hiện tại được huỷ khi chuyển trang (onLeave) */
+  function debounce(fn, ms) { let t = null; const d = (...a) => { clearTimeout(t); t = setTimeout(() => { t = null; fn(...a); }, ms); }; d.cancel = () => { clearTimeout(t); t = null; }; return d; }
+  let pageCleanups = [];
+  const onLeave = fn => { pageCleanups.push(fn); };
+  const runCleanups = () => { const list = pageCleanups; pageCleanups = []; list.forEach(f => { try { f(); } catch (e) { console.error(e); } }); };
+  const RE_KANJI = /[\u4e00-\u9fff]/, RE_KANJI_ONE = /^[\u4e00-\u9fff]$/, RE_JA = /[\u3040-\u30ff\u4e00-\u9fff]/;
+  const toHira = s => String(s || "").replace(/[\u30a1-\u30f6]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0x60));
 
   /* ---------------- Phát âm (Web Speech) ---------------- */
   let jaVoice = null, ttsEnabled = true;
@@ -45,9 +52,11 @@
   /* ---------------- Lưu trữ tiến độ ---------------- */
   const AUTH = window.AUTH; AUTH.init();
   const KEY = () => AUTH.storageKey();
-  const defaultStore = { done: {}, quiz: {}, saved: {}, srs: {}, streak: { last: "", count: 0 }, theme: "light", lastLesson: "", kanaQuiz: { best: 0 }, write: {}, updatedAt: 0 };
+  // Hàm (không phải object dùng chung) để mỗi hồ sơ / mỗi lần đặt lại có object lồng nhau riêng
+  const defaultStore = () => ({ done: {}, quiz: {}, saved: {}, srs: {}, streak: { last: "", count: 0 }, theme: "light", lastLesson: "", kanaQuiz: { best: 0 }, write: {}, updatedAt: 0 });
+  const mergeStore = data => { const d = defaultStore(), src = data && typeof data === "object" ? data : {}; for (const k of Object.keys(d)) { const v = src[k]; if (v !== undefined && v !== null && typeof v === typeof d[k]) d[k] = v; } return d; };
   let store = loadStore();
-  function loadStore() { try { return Object.assign({}, defaultStore, JSON.parse(localStorage.getItem(KEY()) || "{}")); } catch { return { ...defaultStore }; } }
+  function loadStore() { try { return mergeStore(JSON.parse(localStorage.getItem(KEY()) || "{}")); } catch { return defaultStore(); } }
   function save() { store.updatedAt = Date.now(); localStorage.setItem(KEY(), JSON.stringify(store)); AUTH.scheduleSync(store); }
   function touchStreak() {
     const t = todayKey();
@@ -127,7 +136,7 @@
     setTitle("Luyện viết kanji");
     const token = navToken;
     // Chưa chọn chữ: hiện bảng chọn theo cấp
-    if (!/^[一-鿿]$/.test(ch)) {
+    if (!RE_KANJI_ONE.test(ch)) {
       let lv = levelById(levelId) || LEVELS()[0];
       if (!(await need(lv.id))) return;
       lv = levelById(lv.id); // lấy lại đối tượng đầy đủ sau khi tải gói
@@ -185,6 +194,7 @@
     const lens = fg.map(p => p.getTotalLength());
     let animTimers = [];
     const stopAnim = () => { animTimers.forEach(clearTimeout); animTimers = []; };
+    onLeave(stopAnim);
     const showAll = () => { stopAnim(); fg.forEach(p => { p.style.transition = "none"; p.style.strokeDasharray = ""; p.style.strokeDashoffset = ""; p.classList.remove("next", "ok", "bad"); }); };
     const hideAll = () => fg.forEach((p, i) => { p.style.transition = "none"; p.style.strokeDasharray = lens[i]; p.style.strokeDashoffset = lens[i]; });
     const drawStroke = (i, dur) => { const p = fg[i]; p.getBoundingClientRect(); p.style.transition = `stroke-dashoffset ${dur}ms ease-out`; p.style.strokeDashoffset = 0; };
@@ -309,7 +319,8 @@
       });
       $("#gCount").textContent = n;
     };
-    let t; $("#gFilter").addEventListener("input", () => { clearTimeout(t); t = setTimeout(apply, 150); });
+    const applyLater = debounce(apply, 150); onLeave(applyLater.cancel);
+    $("#gFilter").addEventListener("input", applyLater);
     let open = false; $("#gExpand").addEventListener("click", () => { open = !open; $$(".g-item").forEach(d => d.open = open); $("#gExpand").textContent = open ? "Thu gọn tất cả" : "Mở tất cả"; });
     apply();
   }
@@ -343,7 +354,7 @@
     { id: 15, name: "Công nghệ", desc: "Đồ dùng tiện ích, thiết bị", map: { "b1-1": [8] } }
   ];
   function navigate() {
-    stopSpeech();
+    stopSpeech(); runCleanups();
     const hash = location.hash.replace(/^#\/?/, "");
     const parts = hash.split("/").map(p => { try { return decodeURIComponent(p); } catch { return ""; } });
     const name = parts[0] || "home";
@@ -420,7 +431,7 @@
       <div class="grid grid-3">
         <a class="quick" href="#/kana"><b>Bảng chữ cái</b><span>Hiragana, Katakana và luyện tập</span></a>
         <a class="quick" href="#/vocab"><b>Từ vựng theo chủ đề</b><span>Theo sách hoặc 15 lĩnh vực JF</span></a>
-        <a class="quick" href="#/grammar"><b>Ngữ pháp</b><span>380 mẫu câu, bảng chia</span></a>
+        <a class="quick" href="#/grammar"><b>Ngữ pháp</b><span>${(MARUGOTO.manifest && MARUGOTO.manifest.totals && MARUGOTO.manifest.totals.grammar) || "Các"} mẫu câu, bảng chia</span></a>
         <a class="quick" href="#/kanji"><b>Kanji</b><span>Theo từng bài học</span></a>
         <a class="quick" href="#/write"><b>Luyện viết</b><span>Thứ tự nét, tập viết</span></a>
         <a class="quick" href="#/flashcards"><b>Flashcard</b><span>Ôn từ vựng</span></a>
@@ -441,7 +452,7 @@
   function course() {
     setTitle("Khoá học");
     view.innerHTML = `
-      <div class="page-head"><h1>Khoá học Marugoto</h1><p>6 cấp độ · ${LEVELS().reduce((s, l) => s + l.topics.length, 0)} chủ đề · ${allLessons().length} bài học. Chọn cấp độ để xem chi tiết.</p></div>
+      <div class="page-head"><h1>Khoá học Marugoto</h1><p>${LEVELS().length} cấp độ · ${LEVELS().reduce((s, l) => s + l.topics.length, 0)} chủ đề · ${allLessons().length} bài học. Chọn cấp độ để xem chi tiết.</p></div>
       ${LEVELS().map(lv => { const p = levelProgress(lv); return `
         <a class="card level-card" style="--lv:${lv.color};margin-bottom:14px" href="#/level/${lv.id}">
           <div class="lv-head"><div><span class="lv-jp">${esc(lv.nameJp)}</span> &nbsp;<span class="lv-name">${esc(lv.name)}</span> <span class="muted small">· ${esc(lv.nameEn)}</span></div>${lvBadge(lv)}</div>
@@ -526,7 +537,7 @@
       <div class="tab-pane ${active === "nguphap" ? "active" : ""}" data-pane="nguphap">${renderGrammar(ls)}</div>
       <div class="tab-pane ${active === "hoithoai" ? "active" : ""}" data-pane="hoithoai">${renderDialogue(ls)}</div>
       <div class="tab-pane ${active === "baidoc" ? "active" : ""}" data-pane="baidoc">${renderReading(ls)}</div>
-      <div class="tab-pane ${active === "kanji" ? "active" : ""}" data-pane="kanji">${renderKanji(ls)}</div>
+      <div class="tab-pane ${active === "kanji" ? "active" : ""}" data-pane="kanji"></div>
       <div class="tab-pane ${active === "luyentap" ? "active" : ""}" data-pane="luyentap"><div class="card"><div id="lessonQuiz"></div></div></div>
 
       <div class="lesson-nav">
@@ -534,13 +545,21 @@
         ${next ? `<a class="btn btn-ghost" href="#/lesson/${lv.id}/${next.num}">Bài ${next.num}: <span class="jp">${esc(next.title.jp)}</span> →</a>` : `<a class="btn btn-ghost" href="#/level/${lv.id}">Về danh sách bài →</a>`}
       </div>`;
 
+    // Các pane nặng (kanji, luyện tập) chỉ dựng khi mở tab đó: không phát âm câu đố lúc mở bài, không dựng 12 câu hỏi thừa
+    const rendered = {};
+    const panes = {
+      kanji: () => { $(`.tab-pane[data-pane="kanji"]`).innerHTML = renderKanji(ls); },
+      luyentap: () => runQuiz($("#lessonQuiz"), buildLessonQuestions(ls), { onFinish: (score, total) => { const prevBest = (store.quiz[key] || {}).best || 0; store.quiz[key] = { best: Math.max(prevBest, score), last: score, total }; save(); } })
+    };
+    const ensurePane = id => { if (panes[id] && !rendered[id]) { rendered[id] = true; panes[id](); } };
+    ensurePane(active);
     // Tabs
     $("#lessonTabs").addEventListener("click", e => {
       const b = e.target.closest("button[data-tab]"); if (!b) return;
       $$("#lessonTabs button").forEach(x => x.classList.toggle("active", x === b));
       $$(".tab-pane").forEach(p => p.classList.toggle("active", p.dataset.pane === b.dataset.tab));
       history.replaceState(null, "", `#/lesson/${lv.id}/${ls.num}/${b.dataset.tab}`);
-      stopSpeech();
+      stopSpeech(); ensurePane(b.dataset.tab);
     });
     // Hoàn thành
     $("#doneBtn").addEventListener("click", () => {
@@ -554,7 +573,6 @@
     const readAll = $("#readAll"); if (readAll) readAll.addEventListener("click", () => speakSeq(ls.reading.jp.split(/\n+/).filter(Boolean), 0.85));
     const toggleTrans = $("#toggleTrans"); if (toggleTrans) toggleTrans.addEventListener("click", () => { const el = $("#readingVi"); el.classList.toggle("hidden"); toggleTrans.textContent = el.classList.contains("hidden") ? "Xem bản dịch" : "Ẩn bản dịch"; });
 
-    runQuiz($("#lessonQuiz"), buildLessonQuestions(ls), { onFinish: (score, total) => { const prevBest = (store.quiz[key] || {}).best || 0; store.quiz[key] = { best: Math.max(prevBest, score), last: score, total }; save(); } });
   }
 
   function renderCando(ls, t) {
@@ -645,7 +663,8 @@
       });
       $("#vocabCount").textContent = shown;
     };
-    let tm; $("#vocabFilter").addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(applyFilter, 150); });
+    const filterLater = debounce(applyFilter, 150); onLeave(filterLater.cancel);
+    $("#vocabFilter").addEventListener("input", filterLater);
     $("#vocabType").addEventListener("change", applyFilter);
     if (q) applyFilter();
   }
@@ -696,7 +715,7 @@
       <p class="small muted" style="margin-top:14px">Nhấn vào thẻ để xem âm Hán Việt, cấu tạo bộ phận và thứ tự nét. Âm On (音読み) viết katakana, âm Kun (訓読み) viết hiragana.</p>
     </div>`;
   }
-  const kanjiChars = k => [...k].filter(c => /[\u4e00-\u9fff]/.test(c));
+  const kanjiChars = k => [...k].filter(c => RE_KANJI.test(c));
   const kanjiCard = (x, lvId, lsNum) => {
     const chars = kanjiChars(x.k);
     const done = chars.length && chars.every(c => (store.write[c] || 0) >= 80);
@@ -764,11 +783,14 @@
   }
   let illusCaps = null;
   const illusCaptions = () => illusCaps || (illusCaps = new Promise(res => { const sc = document.createElement("script"); sc.src = "img/kanji/captions.js"; sc.onload = () => res(window.KANJI_ILLUS_CAP || {}); sc.onerror = () => res({}); document.head.appendChild(sc); }));
-  function loadIllus(root) {
+  async function loadIllus(root) {
+    const caps = await illusCaptions();
+    const has = window.KANJI_ILLUS_HAS; // danh sách chữ có ảnh (trong captions.js); không có danh sách thì thử tải
     $$("[data-illus]", root).forEach(box => {
-      const c = box.dataset.illus, exts = ["png", "svg", "jpg", "webp"]; let i = 0;
+      const c = box.dataset.illus, exts = ["jpg", "png", "svg", "webp"]; let i = 0;
+      if (typeof has === "string" && !has.includes(c)) return;
       const img = new Image(); img.alt = "Hình minh hoạ chữ " + c; img.className = "kd-img";
-      img.addEventListener("load", async () => { box.appendChild(img); box.classList.add("has-img"); const cr = box.closest(".modal-body") && box.closest(".modal-body").querySelector(".kd-img-credit"); if (cr) cr.hidden = false; const caps = await illusCaptions(); if (caps[c]) { const cap = document.createElement("div"); cap.className = "kd-img-cap small muted"; cap.textContent = caps[c]; box.appendChild(cap); } });
+      img.addEventListener("load", () => { if (!document.body.contains(box)) return; box.appendChild(img); box.classList.add("has-img"); const cr = box.closest(".modal-body") && box.closest(".modal-body").querySelector(".kd-img-credit"); if (cr) cr.hidden = false; if (caps[c]) { const cap = document.createElement("div"); cap.className = "kd-img-cap small muted"; cap.textContent = caps[c]; box.appendChild(cap); } });
       img.addEventListener("error", () => { i++; if (i < exts.length) img.src = "img/kanji/" + encodeURIComponent(c) + "." + exts[i]; });
       img.src = "img/kanji/" + encodeURIComponent(c) + "." + exts[0];
     });
@@ -821,7 +843,7 @@
     return qs;
   }
   function kanjiReadQuestions(vocab, pool, n) {
-    const cand = vocab.filter(v => v.kana && v.kana !== v.jp && /[一-龯]/.test(v.jp));
+    const cand = vocab.filter(v => v.kana && v.kana !== v.jp && RE_KANJI.test(v.jp));
     const poolCand = pool.filter(v => v.kana && v.kana !== v.jp);
     const qs = [];
     for (const v of pick(cand, n)) {
@@ -830,8 +852,11 @@
     }
     return qs;
   }
+  // Câu hỏi soạn sẵn trong bài: xáo lựa chọn mỗi lần (đáp án so theo giá trị nên vị trí không quan trọng)
+  const customQ = (x, prompt = "") => ({ type: "custom", prompt, q: x.q, options: shuffle(x.options.slice()), answer: x.options[x.answer], explain: x.explain || "", jpOptions: true });
+  const lessonCustomQs = lv => lessonsOf(lv).flatMap(ls => (ls.quiz || []).map(x => customQ(x, `Bài ${ls.num}`)));
   function buildLessonQuestions(ls) {
-    const own = (ls.quiz || []).map(x => ({ type: "custom", prompt: "", q: x.q, options: x.options.slice(), answer: x.options[x.answer], explain: x.explain || "", jpOptions: true }));
+    const own = (ls.quiz || []).map(x => customQ(x));
     const pool = allVocab(lv => lv.id === ls.level.id);
     const vq = vocabQuestions(ls.vocab || [], pool, 5);
     const kq = kanjiReadQuestions(ls.vocab || [], pool, 2);
@@ -1025,8 +1050,8 @@
     let qs = [];
     if (type === "vocab") qs = vocabQuestions(pool, pool, 15);
     else if (type === "kanji") qs = kanjiReadQuestions(pool, pool, 15);
-    else if (type === "grammar") qs = pick(lessonsOf(lv).flatMap(ls => (ls.quiz || []).map(x => ({ type: "custom", prompt: `Bài ${ls.num}`, q: x.q, options: x.options.slice(), answer: x.options[x.answer], explain: x.explain || "", jpOptions: true }))), 15);
-    else qs = shuffle([...vocabQuestions(pool, pool, 6), ...kanjiReadQuestions(pool, pool, 4), ...pick(lessonsOf(lv).flatMap(ls => (ls.quiz || []).map(x => ({ type: "custom", prompt: `Bài ${ls.num}`, q: x.q, options: x.options.slice(), answer: x.options[x.answer], explain: x.explain || "", jpOptions: true }))), 5)]);
+    else if (type === "grammar") qs = pick(lessonCustomQs(lv), 15);
+    else qs = shuffle([...vocabQuestions(pool, pool, 6), ...kanjiReadQuestions(pool, pool, 4), ...pick(lessonCustomQs(lv), 5)]);
     if (type === "kanji" && !qs.length) { $("#globalQuiz").innerHTML = `<div class="empty">Cấp độ này chưa có từ viết bằng kanji để luyện đọc. Hãy thử từ cấp A2 trở lên.</div>`; return; }
     runQuiz($("#globalQuiz"), qs);
   }
@@ -1045,26 +1070,26 @@
       if (one === "ー") { const last = out.slice(-1); out += /[aiueo]/.test(last) ? last : ""; i++; continue; }
       if (KANA_ROMA[two]) { out += KANA_ROMA[two]; i += 2; continue; }
       if (KANA_ROMA[one]) { out += KANA_ROMA[one]; i++; continue; }
-      if (/[一-鿿]/.test(one)) return ""; // có kanji mà không có kana: không chuyển được
+      if (RE_KANJI.test(one)) return ""; // có kanji mà không có kana: không chuyển được
       out += one; i++;
     }
     return out;
   }
   function buildSearchIndex() {
     const out = [], seen = new Set();
-    for (const v of allVocab()) { out.push({ ...v, _jp: v.jp.replace(/\s+/g, ""), _kana: (v.kana || "").replace(/\s+/g, ""), _ro: vnorm((v.romaji || toRomaji(v.kana || v.jp)).replace(/\s+/g, "")), _vi: vnorm(v.vi).replace(/\s+/g, " "), _viRaw: String(v.vi).toLowerCase() }); seen.add((v.kana || v.jp).replace(/\s+/g, "")); }
+    for (const v of allVocab()) { out.push({ ...v, _jp: toHira(v.jp.replace(/\s+/g, "")), _kana: toHira((v.kana || "").replace(/\s+/g, "")), _ro: vnorm((v.romaji || toRomaji(v.kana || v.jp)).replace(/\s+/g, "")), _vi: vnorm(v.vi).replace(/\s+/g, " "), _viRaw: String(v.vi).toLowerCase() }); seen.add((v.kana || v.jp).replace(/\s+/g, "")); }
     for (const [cat, items] of (window.DICT_EXTRA || [])) for (const [kana, kanji, vi] of items) {
       if (seen.has(kana)) continue; seen.add(kana);
       const ro = toRomaji(kana);
-      out.push({ jp: kanji || kana, kana, romaji: ro, vi, extra: cat, _jp: kanji || kana, _kana: kana, _ro: vnorm(ro), _vi: vnorm(vi), _viRaw: vi.toLowerCase() });
+      out.push({ jp: kanji || kana, kana, romaji: ro, vi, extra: cat, _jp: toHira(kanji || kana), _kana: toHira(kana), _ro: vnorm(ro), _vi: vnorm(vi), _viRaw: vi.toLowerCase() });
     }
     return out;
   }
   function makeQuery(raw) {
     const n = vnorm(raw).replace(/\s+/g, " ").trim();
-    const isJa = /[\u3040-\u30ff\u4e00-\u9fff]/.test(raw);
+    const isJa = RE_JA.test(raw);
     const low = raw.toLowerCase().replace(/\s+/g, " ").trim();
-    return { raw: raw.replace(/\s+/g, ""), n, isJa, low, hasDia: low !== n, toks: n.split(" ").filter(Boolean), re: new RegExp("(^|[\\s;,/()])" + reEsc(n) + "([\\s;,/()]|$)") };
+    return { raw: toHira(raw.replace(/\s+/g, "")), n, isJa, low, hasDia: low !== n, toks: n.split(" ").filter(Boolean), re: new RegExp("(^|[\\s;,/()])" + reEsc(n) + "([\\s;,/()]|$)") };
   }
   function scoreEntry(e, Q) {
     let best = 0; const up = v => { if (v > best) best = v; };
@@ -1107,12 +1132,12 @@
   }
   function wireAI(q) {
     const btn = $("#aiAsk"); if (!btn || !window.AI) return;
-    AI.cached(q).then(hit => { if (hit && $("#aiAsk") === btn) { btn.remove(); renderAI(q, { ...hit, fromCache: true }); } });
+    AI.cached(q).then(hit => { if (hit && $("#aiAsk") === btn) { btn.remove(); renderAI(q, { ...hit, fromCache: true }); } }).catch(() => { /* kho hỏng hoặc không có crypto: bỏ qua */ });
     btn.addEventListener("click", async () => {
       if (!AUTH.cloudUser()) { toast("Đăng nhập bằng email hoặc Google để dùng Hỏi AI"); location.hash = "#/login"; return; }
       btn.disabled = true; btn.textContent = "Đang hỏi…";
-      try { const data = await AI.lookup(q); btn.remove(); renderAI(q, data); }
-      catch (e) { btn.disabled = false; btn.textContent = "Hỏi AI"; const out = $("#aiOut"); if (out) out.innerHTML = `<div class="empty" style="margin-top:12px">${esc(e.message)}</div>`; }
+      try { const data = await AI.lookup(q); if ($("#aiAsk") !== btn) return; btn.remove(); renderAI(q, data); }
+      catch (e) { if ($("#aiAsk") !== btn) return; btn.disabled = false; btn.textContent = "Hỏi AI"; const out = $("#aiOut"); if (out) out.innerHTML = `<div class="empty" style="margin-top:12px">${esc(e.message)}</div>`; }
     });
   }
 
@@ -1123,7 +1148,7 @@
     setTitle("Tra cứu");
     if (!(await need("all"))) return;
     view.innerHTML = `
-      <div class="page-head"><h1>Tra cứu</h1><p>Tìm từ vựng, kanji và mẫu ngữ pháp trong toàn bộ giáo trình, kèm từ điển bổ sung hơn 900 từ thông dụng. Gõ tiếng Nhật, kana, romaji hoặc tiếng Việt (có dấu hay không dấu đều được).</p></div>
+      <div class="page-head"><h1>Tra cứu</h1><p>Tìm từ vựng, kanji và mẫu ngữ pháp trong toàn bộ giáo trình, kèm từ điển bổ sung ${window.DICT_EXTRA ? window.DICT_EXTRA.reduce((n, [, i]) => n + i.length, 0) : 0} từ thông dụng. Gõ tiếng Nhật, kana, romaji hoặc tiếng Việt (có dấu hay không dấu đều được).</p></div>
       <div class="card"><input type="search" id="searchBox" placeholder="Ví dụ: たべます, taberu, ăn, con gà, 食べ, ～たいです…" value="${esc(q)}" autofocus></div>
       <div id="searchResults" style="margin-top:16px"></div>`;
     const index = buildSearchIndex();
@@ -1144,13 +1169,13 @@
       const merged = new Map();
       for (const [, e] of hits) {
         const key = (e._kana || e._jp) + "|" + e._vi;
-        if (merged.has(key)) { const m = merged.get(key); if (!e.extra && !m.srcs.some(x => x.level === e.level && x.lesson === e.lesson)) m.srcs.push(e); if (!m.jp.match(/[一-鿿]/) && e.jp.match(/[一-鿿]/)) m.jp = e.jp; }
+        if (merged.has(key)) { const m = merged.get(key); if (!e.extra && !m.srcs.some(x => x.level === e.level && x.lesson === e.lesson)) m.srcs.push(e); if (!RE_KANJI.test(m.jp) && RE_KANJI.test(e.jp)) m.jp = e.jp; }
         else merged.set(key, { ...e, srcs: e.extra ? [] : [e] });
       }
       const vr = [...merged.values()].slice(0, 80);
       const kr = Q.isJa
         ? kanjiList.filter(k => k.k.includes(raw) || (k.on || "").includes(raw) || (k.kun || "").includes(raw))
-        : kanjiList.filter(k => vnorm(k.vi).split(/\s*[;,/()]\s*/).includes(Q.n) || kanjiChars(k.k).some(c => vnorm(hvLabel(c)) === Q.n) || vnorm(k.romaji || "") === Q.n);
+        : kanjiList.filter(k => vnorm(k.vi).split(/\s*[;,/()]\s*/).includes(Q.n) || kanjiChars(k.k).some(c => vnorm(hvLabel(c)) === Q.n));
       const gr = grammar.filter(g => g.pattern.includes(raw) || vnorm(g.meaning).includes(Q.n) || vnorm(g.explain || "").includes(Q.n)).slice(0, 30);
       const src = v => v.extra
         ? `<div class="r-src"><span class="tag">Từ điển bổ sung</span> <span class="muted small">${esc(v.extra)}</span></div>`
@@ -1164,7 +1189,9 @@
       wireAI(raw);
     };
     run(q);
-    let t; $("#searchBox").addEventListener("input", e => { clearTimeout(t); t = setTimeout(() => { run(e.target.value); history.replaceState(null, "", "#/search/" + encodeURIComponent(e.target.value)); }, 200); });
+    const runLater = debounce(v => { if (!location.hash.startsWith("#/search") || !$("#searchBox")) return; run(v); history.replaceState(null, "", "#/search/" + encodeURIComponent(v)); }, 200);
+    onLeave(runLater.cancel);
+    $("#searchBox").addEventListener("input", e => runLater(e.target.value));
   }
 
   /* =====================================================================
@@ -1178,11 +1205,11 @@
     const quizzes = Object.entries(store.quiz);
     view.innerHTML = `
       <div class="page-head"><h1>Tiến độ học tập</h1><p>Dữ liệu được lưu trên trình duyệt này.</p></div>
-      <div class="grid grid-4" style="margin-bottom:20px">
-        <div class="card stat"><b>${done}/${total}</b><span>bài đã hoàn thành</span></div>
-        <div class="card stat"><b>${store.streak.count || 0}</b><span>ngày học liên tiếp</span></div>
-        <div class="card stat"><b>${srsKnown}</b><span>từ đã nhớ (flashcard)</span></div>
-        <div class="card stat"><b>${srsHard}</b><span>từ cần ôn thêm</span></div>
+      <div class="kpis">
+        <div class="stat"><b>${done}/${total}</b><span>bài đã hoàn thành</span></div>
+        <div class="stat"><b>${store.streak.count || 0}</b><span>ngày học liên tiếp</span></div>
+        <div class="stat"><b>${srsKnown}</b><span>từ đã nhớ (flashcard)</span></div>
+        <div class="stat"><b>${srsHard}</b><span>từ cần ôn thêm</span></div>
       </div>
       <div class="card"><h2>Theo cấp độ</h2>
         ${LEVELS().map(lv => { const p = levelProgress(lv); return `<div style="margin-bottom:14px"><div class="row between"><span>${lvBadge(lv)} <b>${esc(lv.name)}</b> <span class="muted small">${esc(lv.nameJp)}</span></span><span class="small muted">${p.done}/${p.total} bài · ${p.pct}%</span></div><div class="progress" style="margin-top:6px"><div style="width:${p.pct}%;background:${lv.color}"></div></div></div>`; }).join("")}
@@ -1202,8 +1229,8 @@
         <div class="row"><button class="btn btn-ghost btn-sm" id="exportBtn">Xuất tiến độ (JSON)</button><label class="btn btn-ghost btn-sm" for="importFile">Nhập tiến độ</label><input type="file" id="importFile" accept="application/json" class="hidden"><button class="btn btn-ghost btn-sm" id="resetBtn" style="color:var(--red)">Xoá toàn bộ tiến độ</button></div>
       </div>`;
     $("#exportBtn").addEventListener("click", () => { const a = document.createElement("a"); a.href = "data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(store, null, 2)); a.download = "marugoto-tien-do.json"; a.click(); });
-    $("#importFile").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { store = Object.assign({}, defaultStore, JSON.parse(rd.result)); save(); toast("Đã nhập tiến độ"); progress(); } catch { toast("File không hợp lệ"); } }; rd.readAsText(f); });
-    $("#resetBtn").addEventListener("click", () => { if (confirm("Xoá toàn bộ tiến độ học? Hành động này không thể hoàn tác.")) { store = { ...defaultStore, theme: store.theme }; save(); renderStreak(); toast("Đã xoá tiến độ"); progress(); } });
+    $("#importFile").addEventListener("change", e => { const f = e.target.files[0]; if (!f) return; const rd = new FileReader(); rd.onload = () => { try { store = mergeStore(JSON.parse(rd.result)); save(); applyTheme(); renderStreak(); toast("Đã nhập tiến độ"); progress(); } catch { toast("File không hợp lệ"); } }; rd.readAsText(f); });
+    $("#resetBtn").addEventListener("click", () => { if (confirm("Xoá toàn bộ tiến độ học? Hành động này không thể hoàn tác.")) { store = { ...defaultStore(), theme: store.theme }; save(); renderStreak(); toast("Đã xoá tiến độ"); progress(); } });
   }
 
   /* =====================================================================
@@ -1232,7 +1259,7 @@
       else { store.saved[k] = 1; sv.textContent = "★"; toast("Đã thêm vào flashcard ôn tập"); }
       save(); return;
     }
-    if (!e.target.closest("a") || e.target.closest("a[data-say]")) { const s = e.target.closest("[data-say]"); if (s) { e.preventDefault(); speak(s.dataset.say); return; } }
+    if (!e.target.closest("a")) { const s = e.target.closest("[data-say]"); if (s) { e.preventDefault(); speak(s.dataset.say); return; } }
     const kd = e.target.closest("[data-kdetail]"); if (kd && !e.target.closest("a,button")) { kanjiDetail([...kd.dataset.kdetail], kd.dataset.k, kd.dataset.lv, kd.dataset.ls); return; }
     const all = e.target.closest("[data-say-all]"); if (all) { const texts = $$(".vtable [data-say]").map(b => b.dataset.say); speakSeq(texts, 0.9); return; }
     const g = e.target.closest("[data-go]"); if (g) { location.hash = g.dataset.go; }
@@ -1245,23 +1272,26 @@
     const st = AUTH.syncState();
     const sync = u.kind === "cloud" ? ({ idle: "đã đồng bộ", saving: "đang lưu…", saved: "đã đồng bộ", error: "lỗi đồng bộ", offline: "ngoại tuyến" }[st] || "") : "lưu trên thiết bị";
     box.innerHTML = `<a class="user-chip" href="#/login" title="Tài khoản">${u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="">` : `<span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span>`}<span class="ut"><b>${esc(u.name)}</b><small>${sync}</small></span></a><button class="icon-btn" id="logoutBtn" title="Đăng xuất">⎋</button>`;
-    $("#logoutBtn").addEventListener("click", () => { AUTH.logout(); });
+    $("#logoutBtn").addEventListener("click", () => { AUTH.logout().catch(console.error); });
   }
   AUTH.onSync(renderUserBox);
   let lastUserKey = KEY();
-  AUTH.onChange(async u => {
-    const k = KEY(); if (k === lastUserKey && !(u && u.kind === "cloud")) { renderUserBox(); return; }
-    lastUserKey = k;
-    store = loadStore();
+  AUTH.onChange(async (u, info = {}) => {
+    const k = KEY(), changedUser = k !== lastUserKey; lastUserKey = k;
+    if (changedUser) store = loadStore();
+    let pulled = false;
     if (u && u.kind === "cloud") {
+      // Khôi phục phiên (info.silent) vẫn đối chiếu với đám mây để đồng bộ giữa các thiết bị, nhưng không chào lại
       try {
         const cloud = await AUTH.cloudPull();
-        if (cloud && (cloud.updatedAt || 0) > (store.updatedAt || 0)) { store = Object.assign({}, defaultStore, cloud); localStorage.setItem(KEY(), JSON.stringify(store)); toast("Đã tải tiến độ từ đám mây"); }
-        else if (store.updatedAt) AUTH.cloudPush(store);
-      } catch (e) { console.error(e); toast("Không tải được dữ liệu đám mây"); }
+        if (cloud && (cloud.updatedAt || 0) > (store.updatedAt || 0)) { store = mergeStore(cloud); localStorage.setItem(KEY(), JSON.stringify(store)); pulled = true; toast("Đã tải tiến độ từ đám mây"); }
+        else if (store.updatedAt && !info.silent) AUTH.cloudPush(store);
+      } catch (e) { console.error(e); if (!info.silent) toast("Không tải được dữ liệu đám mây"); }
     }
-    applyTheme(); renderStreak(); renderUserBox();
-    if (u) { toast(`Xin chào, ${u.name}!`); if (location.hash.startsWith("#/login")) location.hash = "#/"; else navigate(); }
+    if (changedUser || pulled) { applyTheme(); renderStreak(); }
+    renderUserBox();
+    if (!changedUser && !pulled) return;
+    if (u) { if (info.fresh) { toast(`Xin chào, ${u.name}!`); if (location.hash.startsWith("#/login")) location.hash = "#/"; else navigate(); } else navigate(); }
     else { toast("Đã đăng xuất"); navigate(); }
   });
   renderUserBox();

@@ -79,7 +79,7 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
 
   async function cloudGet(id) {
     const db = AUTH.db(); if (!db) return null;
-    try { const d = await db.collection("aiDict").doc(id).get(); return d.exists ? JSON.parse(d.data().json) : null; } catch { return null; }
+    try { const d = await db.collection("aiDict").doc(id).get(); return d.exists ? parse(d.data().json) : null; } catch { return null; } // parse(): kho dùng chung, không tin dữ liệu lạ
   }
   async function cloudPut(id, q, data) {
     const db = AUTH.db(), u = AUTH.cloudUser(); if (!db || !u) return;
@@ -102,7 +102,7 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
     if (hit) return { ...hit, fromCache: true };
     if (quotaLeft() <= 0) throw new Error(`Bạn đã dùng hết ${DAILY_LIMIT} lượt hỏi AI hôm nay. Mai hỏi tiếp nhé.`);
     const m = await model();
-    const withTimeout = p => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), TIMEOUT_MS))]);
+    const withTimeout = p => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("timeout")), TIMEOUT_MS); })]).finally(() => clearTimeout(t)); };
     const prompt = `Tra từ: ${String(q).trim()}`;
     let res;
     try {
@@ -117,7 +117,7 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
       if (/timeout/i.test(msg)) throw new Error("AI phản hồi quá chậm, vui lòng thử lại.");
       throw new Error("Không gọi được AI: " + msg.slice(0, 160));
     }
-    const data = parse(res.response.text());
+    let data; try { data = parse(res.response.text()); } catch { throw new Error("AI trả lời sai định dạng, vui lòng thử lại."); }
     localStorage.setItem(quotaKey(), String(quotaUsed() + 1));
     const id = await keyOf(q);
     const c = readCache(); c[id] = { t: Date.now(), data }; writeCache(c);

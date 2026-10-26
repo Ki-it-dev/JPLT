@@ -62,6 +62,7 @@ MARUGOTO.addLevel({
   ],
   quiz: [                                    // 6-10 câu trắc nghiệm, 4 lựa chọn, trộn: nghĩa từ, điền trợ từ, chọn mẫu câu, nghe-hiểu
     { q: "「すんでいます」 có nghĩa là gì?", options: ["đang sống", "đang làm việc", "đang ăn", "đang đi"], answer: 0, explain: "すんでいます = đang sống (ở đâu đó)." }
+    // answer là chỉ số trong mảng options như soạn; khi hiển thị app xáo trộn thứ tự lựa chọn nên vị trí đáp án không quan trọng
   ]
 }
 ```
@@ -73,3 +74,6 @@ MARUGOTO.addLevel({
 - Từ vựng phải bao phủ các từ dùng trong grammar/dialogue/reading của bài.
 - Romaji kiểu Marugoto (oo, uu kéo dài: Tookyoo, kuukoo).
 - Dùng dấu nháy kép trong chuỗi JS; nếu trong chuỗi có " thì dùng 「」 thay thế.
+
+## Kiểm tra tự động
+`node build.js --check` kiểm tra: trường bắt buộc của bài, `quiz.answer` trong phạm vi, mỗi kanji có âm Hán Việt (kanji-info.js), gợi nhớ (kanji-mn.js) và nét chữ (kanjivg/), khoá trùng trong kanji-info/kanji-mn, mục trùng trong dict-extra. `node build.js` tự chạy kiểm tra này trước khi đóng gói.
