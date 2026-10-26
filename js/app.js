@@ -424,7 +424,7 @@
     await Promise.all(todo.map(([src, check]) => MARUGOTO.loadScript(src, check)));
     return token === navToken;
   }
-  const SCRIPTS = { kana: ["js/data/kana.js", () => !!window.KANA], grammarRef: ["js/data/grammar-ref.js", () => !!window.GRAMMAR_REF], dict: ["js/data/dict-extra.js", () => !!window.DICT_EXTRA], ai: ["js/ai.js", () => !!window.AI] };
+  const SCRIPTS = { kana: ["js/data/kana.js", () => !!window.KANA], grammarRef: ["js/data/grammar-ref.js", () => !!window.GRAMMAR_REF], dict: ["js/data/dict-extra.js", () => !!window.DICT_EXTRA], ai: ["js/ai.js", () => !!window.AI], kanjiAll: ["js/data/kanji-all.js", () => !!window.KANJI_ALL] };
   const lessonCounts = ls => ls.counts || { vocab: (ls.vocab || []).length, grammar: (ls.grammar || []).length, kanji: (ls.kanji || []).length };
   const topicVocabCount = t => t.lessons.reduce((s, ls) => s + lessonCounts(ls).vocab, 0);
   function setTitle(t) { $("#topbarTitle").textContent = t; document.title = t + " — まるごと Học tiếng Nhật"; }
@@ -1014,22 +1014,71 @@
   /* =====================================================================
      KANJI
      ===================================================================== */
-  async function kanji(levelId = "all", q = "") {
+  async function kanji(levelId = "all", q = "", tab = "") {
     setTitle("Kanji");
-    if (levelId !== "all" && !levelById(levelId)) levelId = "all";
-    if (!(await need(levelId))) return;
-    { const token = navToken; await MARUGOTO.loadKanji(); if (token !== navToken) return; }
+    const isJoyo = levelId === "joyo";
+    if (!isJoyo && levelId !== "all" && !levelById(levelId)) levelId = "all";
+    if (!isJoyo) {
+      if (!(await need(levelId))) return;
+      { const token = navToken; await MARUGOTO.loadKanji(); if (token !== navToken) return; }
+    }
+
+    if (isJoyo) {
+      const token = navToken;
+      view.innerHTML = spinnerCard("Đang tải dữ liệu kanji…");
+      await Promise.all([MARUGOTO.load("all"), MARUGOTO.loadKanji(), MARUGOTO.loadScript(...SCRIPTS.kanjiAll)]);
+      if (token !== navToken) return;
+      const extra = window.KANJI_ALL || [];
+      const currSet = new Set(allKanji().map(k => k.k).flatMap(k => [...k].filter(c => c.charCodeAt(0) >= 0x4e00)));
+      const jlptLevels = ["all", "N4", "N3", "N2", "N1", ""];
+      const jlptLabel = { all: "Tất cả", N4: "N4 — Sơ cấp", N3: "N3 — Trung cấp", N2: "N2 — Trung cao cấp", N1: "N1 — Cao cấp", "": "Jōyō (ngoài JLPT)" };
+      view.innerHTML = `
+        <div class="page-head"><h1>Tất cả Kanji (常用漢字)</h1><p>${currSet.size + extra.length} kanji: ${currSet.size} trong giáo trình Marugoto + ${extra.length} ngoài giáo trình (Jōyō). Nhấn vào thẻ để xem chi tiết.</p></div>
+        <div class="chips"><button class="chip" data-go="#/kanji/all">Giáo trình</button><button class="chip active" data-go="#/kanji/joyo">Tất cả Jōyō</button></div>
+        <div class="chips">${jlptLevels.map(j => `<button class="chip ${tab === j ? "active" : !tab && j === "all" ? "active" : ""}" data-jlpt="${j}">${jlptLabel[j] || j}</button>`).join("")}</div>
+        <div class="card mb-6"><input type="search" id="kanjiSearch" placeholder="Tìm kanji theo chữ, Hán Việt, âm đọc hoặc nghĩa…" value="${esc(q)}"></div>
+        <div id="kanjiList"></div>`;
+      let activeJlpt = tab || "all";
+      const renderJoyo = (filter) => {
+        const f = filter.trim().toLowerCase(), fn = vnorm(f);
+        const currKanji = allKanji().filter(k => {
+          if (!f) return true;
+          return k.k.includes(f) || vnorm(k.vi || "").includes(fn) || (k.on || "").includes(f) || (k.kun || "").includes(f) || kanjiChars(k.k).some(c => vnorm(hvLabel(c)).includes(fn));
+        });
+        const extraFiltered = f ? extra.filter(k => k.k.includes(f) || vnorm(k.vi || "").includes(fn) || vnorm(k.hv || "").includes(fn) || (k.on || "").includes(f) || (k.kun || "").includes(f)) : activeJlpt === "all" ? extra : extra.filter(k => (k.jlpt || "") === activeJlpt);
+        let html = "";
+        if (f) {
+          if (currKanji.length) html += `<div class="card"><h2>Trong giáo trình (${currKanji.length})</h2><div class="kanji-grid">${currKanji.slice(0, 50).map(x => kanjiCard(x, x.level.id, x.lesson.num)).join("")}</div></div>`;
+          if (extraFiltered.length) html += `<div class="card"><h2>Ngoài giáo trình (${extraFiltered.length})</h2><div class="kanji-grid">${extraFiltered.slice(0, 100).map(extraKanjiCard).join("")}</div></div>`;
+          if (!currKanji.length && !extraFiltered.length) html = `<div class="card empty">Không tìm thấy kanji phù hợp.</div>`;
+        } else {
+          const grouped = new Map();
+          for (const k of extraFiltered) { const g = k.jlpt || "Jōyō"; if (!grouped.has(g)) grouped.set(g, []); grouped.get(g).push(k); }
+          html = [...grouped.entries()].map(([g, items]) => `<div class="card"><h2>${jlptLabel[g] || g} (${items.length})</h2><div class="kanji-grid">${items.map(extraKanjiCard).join("")}</div></div>`).join("");
+        }
+        $("#kanjiList").innerHTML = html;
+      };
+      $$("[data-jlpt]").forEach(b => b.addEventListener("click", () => {
+        activeJlpt = b.dataset.jlpt;
+        $$("[data-jlpt]").forEach(c => c.classList.toggle("active", c === b));
+        renderJoyo($("#kanjiSearch").value);
+      }));
+      renderJoyo(q);
+      const renderLater = debounce(v => { if ($("#kanjiList")) renderJoyo(v); }, 120); onLeave(renderLater.cancel);
+      $("#kanjiSearch").addEventListener("input", e => renderLater(e.target.value));
+      return;
+    }
+
     const list = allKanji().filter(k => levelId === "all" || k.level.id === levelId);
     view.innerHTML = `
       <div class="page-head"><h1>Kanji theo giáo trình</h1><p>${allKanji().length} chữ kanji xuất hiện trong các bài học, sắp theo thứ tự học. Nhấn thẻ để xem Hán Việt, cấu tạo và thứ tự nét.</p></div>
-      <div class="chips"><button class="chip ${levelId === "all" ? "active" : ""}" data-go="#/kanji/all">Tất cả</button>${LEVELS().map(lv => `<button class="chip ${levelId === lv.id ? "active" : ""}" data-go="#/kanji/${lv.id}">${esc(lv.code)} ${esc(lv.name)}</button>`).join("")}</div>
+      <div class="chips"><button class="chip ${levelId === "all" ? "active" : ""}" data-go="#/kanji/all">Tất cả</button>${LEVELS().map(lv => `<button class="chip ${levelId === lv.id ? "active" : ""}" data-go="#/kanji/${lv.id}">${esc(lv.code)} ${esc(lv.name)}</button>`).join("")}<button class="chip" data-go="#/kanji/joyo">Tất cả Jōyō ▸</button></div>
       <div class="card mb-6"><input type="search" id="kanjiSearch" placeholder="Tìm kanji theo chữ, âm đọc hoặc nghĩa tiếng Việt…" value="${esc(q)}"></div>
       <div id="kanjiList"></div>`;
     const renderList = (filter) => {
       const f = filter.trim().toLowerCase(), fn = vnorm(f);
       const items = f ? list.filter(k => k.k.includes(f) || vnorm(k.vi || "").includes(fn) || (k.on || "").includes(f) || (k.kun || "").includes(f) || (k.ex || "").includes(f) || kanjiChars(k.k).some(c => vnorm(hvLabel(c)) === fn)) : list;
       if (!items.length) { $("#kanjiList").innerHTML = `<div class="card empty">Không có kanji phù hợp.</div>`; return; }
-      // nhóm theo bài
       const groups = new Map();
       for (const k of items) { const gk = `${k.level.id}:${k.lesson.num}`; if (!groups.has(gk)) groups.set(gk, { level: k.level, lesson: k.lesson, items: [] }); groups.get(gk).items.push(k); }
       $("#kanjiList").innerHTML = [...groups.values()].map(g => `<div class="card"><div class="row between mb-4"><h3 class="m-0">${lvBadge(g.level)} Bài ${g.lesson.num}: <span class="jp">${esc(g.lesson.title.jp)}</span></h3><a class="small" href="#/lesson/${g.level.id}/${g.lesson.num}/kanji">Mở bài học →</a></div><div class="kanji-grid">${g.items.map(x => kanjiCard(x, g.level.id, g.lesson.num)).join("")}</div></div>`).join("");
@@ -1038,6 +1087,7 @@
     const renderLater = debounce(v => { if ($("#kanjiList")) renderList(v); }, 120); onLeave(renderLater.cancel);
     $("#kanjiSearch").addEventListener("input", e => renderLater(e.target.value));
   }
+  const extraKanjiCard = k => `<div class="kcard kcard-extra" title="${esc(k.hv ? "Hán Việt: " + k.hv : k.vi)}"><div class="k">${esc(k.k)}</div><div class="kv">${esc(k.hv || k.vi.split(";")[0].trim())}</div>${k.hv ? `<div class="kh">${esc(k.vi.split(";").slice(0, 3).join("; "))}</div>` : ""}<div class="kr">${k.on ? "On: " + esc(k.on.split("、").slice(0, 2).join("、")) : ""}${k.on && k.kun ? " · " : ""}${k.kun ? "Kun: " + esc(k.kun.split("、").slice(0, 2).join("、")) : ""}</div><div class="ke">${k.jlpt ? `<span class="tag">${esc(k.jlpt)}</span>` : ""}${k.strokes ? `<span class="muted small">${k.strokes} nét</span>` : ""}</div></div>`;
 
   /* =====================================================================
      FLASHCARD
