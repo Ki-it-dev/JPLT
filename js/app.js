@@ -137,8 +137,9 @@
     const token = navToken;
     // Chưa chọn chữ: hiện bảng chọn theo cấp
     if (!RE_KANJI_ONE.test(ch)) {
-      let lv = levelById(levelId) || LEVELS()[0];
+      let lv = levelById(levelId) || LEVELS()[0]; if (!lv) return notFound();
       if (!(await need(lv.id))) return;
+      await MARUGOTO.loadKanji(); if (token !== navToken) return;
       lv = levelById(lv.id); // lấy lại đối tượng đầy đủ sau khi tải gói
       const items = lessonsOf(lv).flatMap(ls => (ls.kanji || []).flatMap(k => kanjiChars(k.k).map(c => ({ c, k, ls }))));
       view.innerHTML = `
@@ -149,7 +150,7 @@
       return;
     }
     view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu nét chữ…</div>`;
-    try { await MARUGOTO.loadStrokes(); } catch (e) { view.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
+    try { await Promise.all([MARUGOTO.loadStrokes(), MARUGOTO.loadKanji()]); } catch (e) { view.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; return; }
     if (token !== navToken) return;
     const strokes = MARUGOTO.strokes[ch];
     let info = null, siblings = [], lv = levelById(levelId), ls = null;
@@ -166,7 +167,7 @@
         <div class="big-k">${esc(ch)}</div>
         <div style="flex:1;min-width:200px">${info ? `<div style="font-size:1.1rem;font-weight:600">${esc(info.vi)}</div><div class="small muted jp">${info.on ? "On: " + esc(info.on) : ""}${info.on && info.kun ? " · " : ""}${info.kun ? "Kun: " + esc(info.kun) : ""}</div><div class="small jp" style="margin-top:4px">${esc(info.ex || "")}</div>` : `<div class="muted small">Chữ ngoài danh sách bài học</div>`}
           <div class="small" style="margin-top:6px">${esc(kanjiDesc(ch, kanjiViMap()))}</div>
-          ${(window.KANJI_MN || {})[ch] ? `<div class="small muted" style="margin-top:4px">Gợi nhớ: ${esc(window.KANJI_MN[ch])}</div>` : ""}
+          ${KI().mn[ch] ? `<div class="small muted" style="margin-top:4px">Gợi nhớ: ${esc(KI().mn[ch])}</div>` : ""}
           <div class="small muted" style="margin-top:6px">Điểm cao nhất: <b>${best}</b>${best >= 80 ? " ✔" : ""}</div></div>
         <div class="row">${info ? spk((info.kun || info.on || ch).split(/[、,/／・]/)[0].replace(/[-－.．()（）]/g, "")) : ""}${prev ? `<a class="btn btn-ghost btn-sm" href="${link(prev.c)}">← ${esc(prev.c)}</a>` : ""}${next ? `<a class="btn btn-ghost btn-sm" href="${link(next.c)}">${esc(next.c)} →</a>` : ""}</div>
       </div></div>
@@ -288,7 +289,7 @@
     // Chỉ chấp nhận tham số URL nằm trong danh sách cho phép (chống chèn mã qua hash)
     if (levelId !== "all" && !levelById(levelId)) levelId = "all";
     if (cat !== "ref" && cat !== "other" && !GRAMMAR_CATS.some(c => c.id === cat)) cat = "all";
-    if (cat === "ref") return grammarRef();
+    if (cat === "ref") { if (!(await needScripts([SCRIPTS.grammarRef]))) return; return grammarRef(); }
     if (!(await need(levelId))) return;
     const items = [];
     for (const lv of levels) { if (levelId !== "all" && lv.id !== levelId) continue;
@@ -382,6 +383,16 @@
     await MARUGOTO.load(missing);
     return token === navToken;
   }
+  /* Nạp script phụ (kana, ngữ pháp, từ điển, AI) khi trang cần; hiện "Đang tải" nếu phải chờ. Trả về false nếu đã rời trang. */
+  async function needScripts(list) {
+    const todo = list.filter(([, check]) => !check());
+    if (!todo.length) return true;
+    const token = navToken;
+    view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu…</div>`;
+    await Promise.all(todo.map(([src, check]) => MARUGOTO.loadScript(src, check)));
+    return token === navToken;
+  }
+  const SCRIPTS = { kana: ["js/data/kana.js", () => !!window.KANA], grammarRef: ["js/data/grammar-ref.js", () => !!window.GRAMMAR_REF], dict: ["js/data/dict-extra.js", () => !!window.DICT_EXTRA], ai: ["js/ai.js", () => !!window.AI] };
   const lessonCounts = ls => ls.counts || { vocab: (ls.vocab || []).length, grammar: (ls.grammar || []).length, kanji: (ls.kanji || []).length };
   const topicVocabCount = t => t.lessons.reduce((s, ls) => s + lessonCounts(ls).vocab, 0);
   function setTitle(t) { $("#topbarTitle").textContent = t; document.title = t + " — まるごと Học tiếng Nhật"; }
@@ -548,7 +559,7 @@
     // Các pane nặng (kanji, luyện tập) chỉ dựng khi mở tab đó: không phát âm câu đố lúc mở bài, không dựng 12 câu hỏi thừa
     const rendered = {};
     const panes = {
-      kanji: () => { $(`.tab-pane[data-pane="kanji"]`).innerHTML = renderKanji(ls); },
+      kanji: async () => { const pane = $(`.tab-pane[data-pane="kanji"]`); if (!MARUGOTO.kanji) { pane.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu kanji…</div>`; await MARUGOTO.loadKanji(); } if (document.body.contains(pane)) pane.innerHTML = renderKanji(ls); },
       luyentap: () => runQuiz($("#lessonQuiz"), buildLessonQuestions(ls), { onFinish: (score, total) => { const prevBest = (store.quiz[key] || {}).best || 0; store.quiz[key] = { best: Math.max(prevBest, score), last: score, total }; save(); } })
     };
     const ensurePane = id => { if (panes[id] && !rendered[id]) { rendered[id] = true; panes[id](); } };
@@ -721,21 +732,22 @@
     const done = chars.length && chars.every(c => (store.write[c] || 0) >= 80);
     const links = chars.map(c => `<a class="write-btn" href="#/write/${encodeURIComponent(c)}${lvId ? "/" + lvId + "/" + lsNum : ""}">${chars.length > 1 ? esc(c) : "Luyện viết"}</a>`).join(" ");
     const meta = chars.map(c => { const h = hvLabel(c), ki = kinfoOf(c); return [h, ki ? ki.n + " nét" : ""].filter(Boolean).join(" · "); }).filter(Boolean).join(" / ");
-    return `<div class="kcard" data-kdetail="${esc(chars.join(""))}" data-k="${esc(x.k)}" data-lv="${esc(lvId || "")}" data-ls="${esc(lsNum || "")}" role="button" tabindex="0" title="${esc((window.KANJI_MN || {})[chars[0]] || "Xem chi tiết chữ")}">${done ? `<span class="done-badge" title="Đã luyện viết đạt">✔</span>` : ""}<div class="k">${esc(x.k)}</div><div class="kv">${esc(x.vi)}</div>${meta ? `<div class="kh">${esc(meta)}</div>` : ""}<div class="kr">${x.on ? "On: " + esc(x.on) : ""}${x.on && x.kun ? " · " : ""}${x.kun ? "Kun: " + esc(x.kun) : ""}</div><div class="ke">${esc(x.ex || "")}</div>${links}</div>`;
+    return `<div class="kcard" data-kdetail="${esc(chars.join(""))}" data-k="${esc(x.k)}" data-lv="${esc(lvId || "")}" data-ls="${esc(lsNum || "")}" role="button" tabindex="0" title="${esc(KI().mn[chars[0]] || "Xem chi tiết chữ")}">${done ? `<span class="done-badge" title="Đã luyện viết đạt">✔</span>` : ""}<div class="k">${esc(x.k)}</div><div class="kv">${esc(x.vi)}</div>${meta ? `<div class="kh">${esc(meta)}</div>` : ""}<div class="kr">${x.on ? "On: " + esc(x.on) : ""}${x.on && x.kun ? " · " : ""}${x.kun ? "Kun: " + esc(x.kun) : ""}</div><div class="ke">${esc(x.ex || "")}</div>${links}</div>`;
   };
 
   /* ---------------------------------------------------------------------
      THÔNG TIN KANJI: Hán Việt, cấu tạo bộ phận (KanjiVG), mô tả, hộp chi tiết
      --------------------------------------------------------------------- */
-  const KI = window.KANJI_INFO || { hv: {}, parts: {} };
-  const kinfoOf = c => (MARUGOTO.manifest && MARUGOTO.manifest.kinfo && MARUGOTO.manifest.kinfo[c]) || null;
-  const hvLabel = c => { const h = KI.hv[c]; return h === undefined ? "" : h === "" ? "quốc tự" : h; };
+  const EMPTY_KI = { hv: {}, parts: {}, mn: {}, kinfo: {} };
+  const KI = () => MARUGOTO.kanji || EMPTY_KI;          // gói kanji (Hán Việt, bộ phận, gợi nhớ, cấu tạo) nạp qua MARUGOTO.loadKanji()
+  const kinfoOf = c => KI().kinfo[c] || null;
+  const hvLabel = c => { const h = KI().hv[c]; return h === undefined ? "" : h === "" ? "quốc tự" : h; };
   const PART_COLORS = ["#c2362b", "#2563eb", "#15803d", "#d97706", "#7c3aed", "#0e7490"];
   const kanjiViMap = () => new Map(allKanji().flatMap(k => kanjiChars(k.k).length === 1 ? [[k.k, k.vi]] : []));
-  const partMeaning = (e, map) => KI.parts[e] || (map && map.get(e)) || "";
+  const partMeaning = (e, map) => KI().parts[e] || (map && map.get(e)) || "";
   const readingOf = (info, c) => (info ? (info.kun || info.on || c) : c).split(/[、,/／・]/)[0].replace(/[-－.．()（）]/g, "");
   function kanjiDesc(c, map) {
-    const ki = kinfoOf(c), h = KI.hv[c];
+    const ki = kinfoOf(c), h = KI().hv[c];
     const bits = [h === "" ? `Chữ ${c} là quốc tự (chữ do người Nhật tạo ra, không có âm Hán Việt)` : h ? `Chữ ${c} có âm Hán Việt là ${h}` : `Chữ ${c}`];
     if (ki) {
       bits.push(`gồm ${ki.n} nét`);
@@ -774,9 +786,8 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape") closeModal(); });
   window.addEventListener("hashchange", closeModal);
 
-  const MN = window.KANJI_MN || {};
   function kanjiStory(c, info, map) {
-    const ki = kinfoOf(c), mn = MN[c] || "";
+    const ki = kinfoOf(c), mn = KI().mn[c] || "";
     if (!mn && !(ki && ki.g.length)) return "";
     const eq = ki && ki.g.length ? `<div class="kd-story">${ki.g.map(([e], gi) => `<div class="kd-pc" style="--c:${PART_COLORS[gi % PART_COLORS.length]}"><div class="kd-pc-ch jp">${esc(e)}</div><div class="kd-pc-m">${esc((partMeaning(e, map) || "").split(/[;:(]/)[0].trim() || "—")}</div></div>`).join(`<div class="kd-op">+</div>`)}<div class="kd-op">→</div><div class="kd-pc kd-pc-res"><div class="kd-pc-ch">${strokeDiagram(c, true)}</div><div class="kd-pc-m">${esc((info ? info.vi : "").split(/[;,(]/)[0].trim())}${hvLabel(c) && hvLabel(c) !== "quốc tự" ? ` <span class="muted">(${esc(hvLabel(c))})</span>` : ""}</div></div></div>` : "";
     return `<h3>Gợi nhớ</h3><div class="kd-illus" data-illus="${esc(c)}"></div>${eq}${mn ? `<p class="kd-mn">${esc(mn)}</p>` : ""}`;
@@ -798,7 +809,7 @@
   async function kanjiDetail(chars, kFull = "", lvId = "", lsNum = "", which = 0) {
     const c = chars[which] || chars[0]; if (!c) return;
     const body = openModal(`<div class="empty"><div class="spinner"></div>Đang tải dữ liệu nét chữ…</div>`, "modal-kanji");
-    try { await MARUGOTO.loadStrokes(); } catch (e) { body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
+    try { await Promise.all([MARUGOTO.loadStrokes(), MARUGOTO.loadKanji()]); } catch (e) { body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; return; }
     if (!modalEl || !document.body.contains(body)) return;
     const map = kanjiViMap();
     const info = allKanji().find(x => x.k === kFull) || allKanji().find(x => kanjiChars(x.k).includes(c)) || null;
@@ -908,8 +919,9 @@
   /* =====================================================================
      BẢNG CHỮ CÁI
      ===================================================================== */
-  function kana(mode = "hira", sub = "table") {
+  async function kana(mode = "hira", sub = "table") {
     setTitle("Bảng chữ cái");
+    if (!(await needScripts([SCRIPTS.kana]))) return;
     if (mode !== "hira" && mode !== "kata") mode = "hira"; // chỉ nhận giá trị hợp lệ từ URL
     if (sub !== "table" && sub !== "quiz") sub = "table";
     const K = window.KANA; const set = K[mode];
@@ -949,6 +961,7 @@
     setTitle("Kanji");
     if (levelId !== "all" && !levelById(levelId)) levelId = "all";
     if (!(await need(levelId))) return;
+    { const token = navToken; await MARUGOTO.loadKanji(); if (token !== navToken) return; }
     const list = allKanji().filter(k => levelId === "all" || k.level.id === levelId);
     view.innerHTML = `
       <div class="page-head"><h1>Kanji theo giáo trình</h1><p>${allKanji().length} chữ kanji xuất hiện trong các bài học, sắp theo thứ tự học. Nhấn thẻ để xem Hán Việt, cấu tạo và thứ tự nét.</p></div>
@@ -1146,7 +1159,10 @@
      ===================================================================== */
   async function search(q = "") {
     setTitle("Tra cứu");
-    if (!(await need("all"))) return;
+    const token = navToken;
+    view.innerHTML = `<div class="card empty"><div class="spinner"></div>Đang tải dữ liệu…</div>`;
+    await Promise.all([MARUGOTO.load("all"), MARUGOTO.loadKanji(), MARUGOTO.loadScript(...SCRIPTS.dict), MARUGOTO.loadScript(...SCRIPTS.ai).catch(() => {})]);
+    if (token !== navToken) return;
     view.innerHTML = `
       <div class="page-head"><h1>Tra cứu</h1><p>Tìm từ vựng, kanji và mẫu ngữ pháp trong toàn bộ giáo trình, kèm từ điển bổ sung ${window.DICT_EXTRA ? window.DICT_EXTRA.reduce((n, [, i]) => n + i.length, 0) : 0} từ thông dụng. Gõ tiếng Nhật, kana, romaji hoặc tiếng Việt (có dấu hay không dấu đều được).</p></div>
       <div class="card"><input type="search" id="searchBox" placeholder="Ví dụ: たべます, taberu, ăn, con gà, 食べ, ～たいです…" value="${esc(q)}" autofocus></div>

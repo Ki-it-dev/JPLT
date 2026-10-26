@@ -9,6 +9,7 @@
 <title>まるごと — Học tiếng Nhật theo giáo trình Marugoto</title>
 <meta name="description" content="Trang web học tiếng Nhật miễn phí theo giáo trình Marugoto (JF Standard): A1 → B1, từ vựng, ngữ pháp, hội thoại, kanji, flashcard, kiểm tra.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='45' fill='%23d94f4f'/><text x='50' y='64' font-size='46' text-anchor='middle' fill='white' font-family='sans-serif'>丸</text></svg>">
@@ -67,19 +68,11 @@
 <div class="overlay" id="overlay"></div>
 <div class="toast" id="toast"></div>
 
-<!-- Dữ liệu -->
-<script src="js/pack/manifest.js"></script>
-<script src="js/data/_core.js"></script>
-<script src="js/data/kana.js"></script>
-<script src="js/data/grammar-ref.js"></script>
-<script src="js/data/kanji-info.js"></script>
-<script src="js/data/kanji-mn.js"></script>
-<script src="js/data/dict-extra.js"></script>
-<!-- Ứng dụng -->
-<script>/* Khi mở trực tiếp từ máy thì nạp js/config.js; trên web, auth.js tự lấy cấu hình từ Firebase Hosting */
-if (location.protocol === "file:") document.write('<script src="js/config.js" onerror="this.remove()"><\/script>');</script>
-<script src="js/auth.js"></script>
-<script src="js/ai.js"></script>
-<script src="js/app.js"></script>
+<!-- Mục lục dữ liệu + ứng dụng (defer: tải song song, chạy đúng thứ tự sau khi dựng HTML).
+     Dữ liệu kana, ngữ pháp, kanji, từ điển, AI và Firebase được nạp khi mở trang cần đến. -->
+<script src="js/pack/manifest.js" defer></script>
+<script src="js/data/_core.js" defer></script>
+<script src="js/auth.js" defer></script>
+<script src="js/app.js" defer></script>
 </body>
 </html>

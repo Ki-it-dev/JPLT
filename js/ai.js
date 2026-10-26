@@ -11,6 +11,7 @@
   const TIMEOUT_MS = 25000;
   // Site key reCAPTCHA Enterprise không nằm trong mã nguồn: đọc từ Firestore config/appcheck (chỉ người đã đăng nhập đọc được)
   async function siteKey() {
+    await AUTH.ensureFirebase();
     const db = AUTH.db(), u = AUTH.cloudUser();
     if (!db || !u) throw new Error("Hỏi AI cần đăng nhập bằng tài khoản đám mây (email hoặc Google).");
     const d = await db.collection("config").doc("appcheck").get();

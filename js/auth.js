@@ -10,13 +10,15 @@
      Firebase Hosting thì lấy tự động từ /__/firebase/init.json (không cần đưa config.js lên web). */
   let cfg = window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey ? window.FIREBASE_CONFIG : null;
   const cfgReady = (async () => {
-    if (cfg || !/^https?:$/.test(location.protocol)) return cfg;
-    try {
-      const r = await fetch("/__/firebase/init.json", { cache: "no-store" });
-      if (r.ok) { const j = await r.json(); if (j && j.apiKey) cfg = j; }
-    } catch { /* không chạy trên Firebase Hosting */ }
+    if (cfg) return cfg;
+    if (/^https?:$/.test(location.protocol)) {
+      try {
+        const r = await fetch("/__/firebase/init.json", { cache: "no-store" });
+        if (r.ok) { const j = await r.json(); if (j && j.apiKey) cfg = j; }
+      } catch { /* không chạy trên Firebase Hosting */ }
+    }
     if (!cfg) {
-      // Host khác (GitHub Pages, Netlify…): thử nạp js/config.js nếu có
+      // Mở từ máy (file://) hoặc host khác: thử nạp js/config.js nếu có
       try { await loadScript("js/config.js"); if (window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey) cfg = window.FIREBASE_CONFIG; } catch { /* không có config.js */ }
     }
     return cfg;
@@ -81,7 +83,7 @@
   const storageKey = () => !current ? "marugoto_v1" : current.kind === "cloud" ? "marugoto_v1_fb_" + current.id : "marugoto_v1_" + current.id;
 
   /* ---------- Firebase (tuỳ chọn) ---------- */
-  const loadScript = src => new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Không tải được " + src)); document.head.appendChild(s); });
+  const loadScript = src => window.MARUGOTO.loadScript(src);
   let fbError_ = null; // lỗi nạp SDK (mạng, CDN bị chặn) → trang đăng nhập hiện thông báo thay vì chờ mãi
   const ensureFirebase = () => fbPromise || (fbPromise = initFirebase().then(r => { fbError_ = null; return r; }).catch(e => { fbPromise = null; fbError_ = e; throw e; }));
   async function initFirebase() {
@@ -229,7 +231,8 @@
       if (c && c.kind === "local") { const u = loadUsers().find(x => x.id === c.id); if (u) current = { id: u.id, name: u.name, kind: "local" }; }
       else if (c && c.kind === "cloud" && c.id) { current = { id: c.id, name: c.name || "", kind: "cloud", email: c.email || "", photo: c.photo || "" }; restoredCloud = current; }
     } catch { /* bỏ qua */ }
-    ensureFirebase().catch(e => { console.warn("Firebase:", e.message); });
+    // Chỉ tải Firebase SDK khi có phiên đám mây đã lưu; khách / hồ sơ cục bộ không tải gì (trang Đăng nhập và Hỏi AI tự gọi ensureFirebase)
+    if (current && current.kind === "cloud") ensureFirebase().catch(e => { console.warn("Firebase:", e.message); });
     return current;
   }
 

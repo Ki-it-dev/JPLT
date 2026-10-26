@@ -11,6 +11,8 @@
       "js/config.js",
       "js/data/a*.js",
       "js/data/b*.js",
+      "js/data/kanji-info.js",
+      "js/data/kanji-mn.js",
       "build.js",
       "fetch-kanjivg.js",
       "kanjivg/**",
@@ -35,13 +37,37 @@
           { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" },
           {
             "key": "Content-Security-Policy",
-            "value": "default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com 'sha256-J+qk4G9fjpwilGz97ziV03RIthSd9y31uFc6DmHPZGk='; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://jplnt-58acc.firebaseapp.com https://www.google.com https://recaptcha.google.com wss://*.firebaseio.com https://*.firebaseio.com; frame-src https://jplnt-58acc.firebaseapp.com https://accounts.google.com https://www.google.com https://recaptcha.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+            "value": "default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.googleusercontent.com; connect-src 'self' https://*.googleapis.com https://www.gstatic.com https://jplnt-58acc.firebaseapp.com https://www.google.com https://recaptcha.google.com wss://*.firebaseio.com https://*.firebaseio.com; frame-src https://jplnt-58acc.firebaseapp.com https://accounts.google.com https://www.google.com https://recaptcha.google.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
           }
         ]
       },
       {
-        "source": "**/*.@(js|css)",
+        "source": "/index.html",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/js/pack/manifest.js",
+        "headers": [{ "key": "Cache-Control", "value": "no-cache" }]
+      },
+      {
+        "source": "/js/pack/*.*.js",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+      },
+      {
+        "source": "/js/@(app|auth|ai).js",
         "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }]
+      },
+      {
+        "source": "/js/data/*.js",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }]
+      },
+      {
+        "source": "/css/*.css",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }]
+      },
+      {
+        "source": "/img/**",
+        "headers": [{ "key": "Cache-Control", "value": "public, max-age=604800" }]
       }
     ]
   },

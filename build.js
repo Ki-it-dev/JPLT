@@ -157,7 +157,8 @@ function kanjiParts(svg) {
   return { n: strokeIdx, r: radical, g: parts.length > 1 ? parts : [] };
 }
 
-// 3) Gói nét chữ KanjiVG (nếu đã chạy fetch-kanjivg.js)
+// 3) Gói kanji bổ sung (Hán Việt, nghĩa bộ phận, gợi nhớ, cấu tạo) + nét chữ KanjiVG (nếu đã chạy fetch-kanjivg.js)
+const kanjiExtra = { hv: KANJI_INFO.hv, parts: KANJI_INFO.parts, mn: KANJI_MN, kinfo: {} };
 if (fs.existsSync(KVG)) {
   const strokes = {}, kinfo = {};
   for (const c of v.kanjiChars) {
@@ -169,7 +170,8 @@ if (fs.existsSync(KVG)) {
     const info = kanjiParts(svg);
     if (info) kinfo[c] = info;
   }
-  manifest.kinfo = kinfo;
+  manifest.kinfoCount = Object.keys(kinfo).length;
+  kanjiExtra.kinfo = kinfo;
   const { json: sj, packed: sp, hash: sh } = pack(strokes);
   const sf = `strokes.${sh}.js`;
   fs.writeFileSync(path.join(TMP, sf), `MARUGOTO.unpackStrokes("${sp}");\n`);
@@ -179,6 +181,13 @@ if (fs.existsSync(KVG)) {
   console.warn("CẢNH BÁO: không có kanjivg/ → gói này KHÔNG có nét chữ (trang Luyện viết và cấu tạo kanji sẽ không chạy).");
 }
 
+{
+  const { json: kj, packed: kp, hash: kh } = pack(kanjiExtra);
+  const kf = `kanji.${kh}.js`;
+  fs.writeFileSync(path.join(TMP, kf), `MARUGOTO.unpackKanji("${kp}");\n`);
+  manifest.kanji = "js/pack/" + kf;
+  console.log(`kanji: ${Object.keys(kanjiExtra.hv).length} chữ, ${(kj.length / 1024).toFixed(0)} KB → ${(kp.length / 1024).toFixed(0)} KB (${kf})`);
+}
 fs.writeFileSync(path.join(TMP, "manifest.js"), "window.MARUGOTO_MANIFEST=" + JSON.stringify(manifest) + ";\n");
 // Thay thư mục js/pack bằng kết quả mới chỉ khi mọi thứ đã ghi xong
 fs.rmSync(OUT, { recursive: true, force: true }); fs.renameSync(TMP, OUT);
