@@ -146,58 +146,75 @@
     const cloudDown = !!(cfg && !fbReady && fbError_);
     const users = loadUsers();
     const isFile = location.protocol === "file:";
-    el.innerHTML = `
-      <div class="page-head"><h1>Đăng nhập</h1><p>Mỗi người dùng có tiến độ, từ đã lưu và kết quả luyện tập riêng. ${cfg ? "Tài khoản đám mây đồng bộ dữ liệu giữa các thiết bị." : "Hiện dữ liệu được lưu trên trình duyệt này."}</p></div>
-      ${current ? `<div class="card mb-6"><div class="row between"><div>Đang đăng nhập: <b>${esc(current.name)}</b> <span class="muted small">(${current.kind === "cloud" ? "tài khoản đám mây" + (current.email ? " · " + esc(current.email) : "") : "hồ sơ trên thiết bị"})</span></div><button class="btn btn-ghost btn-sm" data-auth="logout">Đăng xuất</button></div></div>` : ""}
-      <div class="grid grid-2">
-        <div class="card">
-          <h2>Hồ sơ trên thiết bị này</h2>
-          <p class="small muted mb-4">Không cần Internet. Dữ liệu nằm trong trình duyệt này; xoá dữ liệu trình duyệt sẽ mất tiến độ (hãy xuất file dự phòng ở trang Tiến độ).</p>
-          ${users.length ? `<div class="user-list">${users.map(u => `<div class="user-row"><span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span><b>${esc(u.name)}</b>${u.pin ? `<span class="tag">PIN</span>` : ""}<button class="btn btn-primary btn-sm" data-auth="local-login" data-id="${u.id}" data-pin="${u.pin ? 1 : 0}">Đăng nhập</button><button class="icon-btn" title="Xoá hồ sơ" data-auth="local-delete" data-id="${u.id}"></button></div>`).join("")}</div>` : `<div class="empty small">Chưa có hồ sơ nào.</div>`}
-          <form id="localRegForm" class="auth-form"><h3>Tạo hồ sơ mới</h3>
-            <input type="text" name="name" placeholder="Tên của bạn" required maxlength="30">
-            <input type="password" name="pin" placeholder="Mã PIN (tuỳ chọn, để trống nếu không cần)" inputmode="numeric" maxlength="20" autocomplete="off">
-            <button class="btn btn-ghost" type="submit">Tạo & đăng nhập</button>
-          </form>
+
+    if (current) {
+      el.innerHTML = `
+        <div class="page-head"><h1>Tài khoản</h1><p>Bạn đang đăng nhập. Quản lý tài khoản và hồ sơ tại đây.</p></div>
+        <div class="card mb-6">
+          <div class="row" style="gap:16px;align-items:center">
+            ${current.photo ? `<img class="avatar" src="${esc(current.photo)}" alt="" style="width:56px;height:56px;border-radius:50%">` : `<span class="avatar" style="width:56px;height:56px;font-size:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${esc(current.name.slice(0, 1).toUpperCase())}</span>`}
+            <div>
+              <div style="font-size:var(--fs-section);font-weight:600">${esc(current.name)}</div>
+              <div class="small muted">${current.kind === "cloud" ? "Tài khoản đám mây" + (current.email ? " · " + esc(current.email) : "") : "Hồ sơ trên thiết bị này"}</div>
+              ${current.kind === "cloud" ? `<div class="small muted">Dữ liệu được đồng bộ giữa các thiết bị qua Firestore.</div>` : `<div class="small muted">Dữ liệu lưu trên trình duyệt này. Hãy <a href="#/progress">xuất file dự phòng</a> để tránh mất.</div>`}
+            </div>
+          </div>
+          <div class="row mt-5" style="gap:8px;flex-wrap:wrap">
+            <button class="btn btn-ghost btn-sm" data-auth="logout">Đăng xuất</button>
+            <a class="btn btn-ghost btn-sm" href="#/progress">Xem tiến độ</a>
+          </div>
         </div>
-        <div class="card">
-          <h2>Tài khoản đám mây</h2>
-          ${cloudDown ? `<p class="small muted">Không tải được dịch vụ đăng nhập đám mây (kiểm tra kết nối Internet). <button class="btn btn-ghost btn-sm" data-auth="retry">Thử lại</button></p>` : cfg ? `
-            <p class="small muted mb-4">Đồng bộ tiến độ giữa máy tính và điện thoại. ${isFile ? "Đăng nhập Google cần mở trang qua địa chỉ http/https (ví dụ GitHub Pages); email/mật khẩu dùng được ngay." : ""}</p>
-            <div class="chips" id="cloudTabs"><button class="chip active" data-tab="login">Đăng nhập</button><button class="chip" data-tab="register">Đăng ký</button></div>
-            <form id="cloudLoginForm" class="auth-form">
-              <input type="email" name="email" placeholder="Email" required autocomplete="email">
-              <input type="password" name="pass" placeholder="Mật khẩu" required autocomplete="current-password">
-              <button class="btn btn-primary" type="submit">Đăng nhập</button>
-              <button class="btn btn-ghost btn-sm" type="button" data-auth="reset">Quên mật khẩu?</button>
+        ${users.length > (current.kind === "local" ? 1 : 0) ? `<div class="card"><h2>Đổi sang hồ sơ khác</h2><div class="user-list">${users.filter(u => !(current.kind === "local" && u.id === current.id)).map(u => `<div class="user-row"><span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span><b>${esc(u.name)}</b>${u.pin ? `<span class="tag">PIN</span>` : ""}<button class="btn btn-primary btn-sm" data-auth="local-login" data-id="${u.id}" data-pin="${u.pin ? 1 : 0}">Chuyển</button><button class="icon-btn" title="Xoá hồ sơ" data-auth="local-delete" data-id="${u.id}"></button></div>`).join("")}</div></div>` : ""}
+        <div class="auth-msg" id="localMsg"></div>`;
+    } else {
+      el.innerHTML = `
+        <div class="page-head"><h1>Đăng nhập</h1><p>Mỗi người dùng có tiến độ, từ đã lưu và kết quả luyện tập riêng. ${cfg ? "Tài khoản đám mây đồng bộ dữ liệu giữa các thiết bị." : "Hiện dữ liệu được lưu trên trình duyệt này."}</p></div>
+        <div class="grid grid-2">
+          <div class="card">
+            <h2>Hồ sơ trên thiết bị này</h2>
+            <p class="small muted mb-4">Không cần Internet. Dữ liệu nằm trong trình duyệt này; xoá dữ liệu trình duyệt sẽ mất tiến độ (hãy xuất file dự phòng ở trang Tiến độ).</p>
+            ${users.length ? `<div class="user-list">${users.map(u => `<div class="user-row"><span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span><b>${esc(u.name)}</b>${u.pin ? `<span class="tag">PIN</span>` : ""}<button class="btn btn-primary btn-sm" data-auth="local-login" data-id="${u.id}" data-pin="${u.pin ? 1 : 0}">Đăng nhập</button><button class="icon-btn" title="Xoá hồ sơ" data-auth="local-delete" data-id="${u.id}"></button></div>`).join("")}</div>` : `<div class="empty small">Chưa có hồ sơ nào.</div>`}
+            <form id="localRegForm" class="auth-form"><h3>Tạo hồ sơ mới</h3>
+              <input type="text" name="name" placeholder="Tên của bạn" required maxlength="30">
+              <input type="password" name="pin" placeholder="Mã PIN (tuỳ chọn, để trống nếu không cần)" inputmode="numeric" maxlength="20" autocomplete="off">
+              <button class="btn btn-ghost" type="submit">Tạo & đăng nhập</button>
             </form>
-            <form id="cloudRegForm" class="auth-form hidden">
-              <input type="text" name="name" placeholder="Tên hiển thị" maxlength="30">
-              <input type="email" name="email" placeholder="Email" required autocomplete="email">
-              <input type="password" name="pass" placeholder="Mật khẩu (từ 6 ký tự)" required minlength="6" autocomplete="new-password">
-              <button class="btn btn-primary" type="submit">Đăng ký</button>
-            </form>
-            ${isFile ? "" : `<div class="mt-4"><button class="btn btn-ghost" data-auth="google">Đăng nhập bằng Google</button></div>`}
-            <div class="auth-msg" id="cloudMsg"></div>`
-          : `
-            <p class="small" style="color:var(--muted)">Chưa được cấu hình. Để bật đăng nhập bằng email/Google và đồng bộ dữ liệu giữa các thiết bị:</p>
-            <ol class="small" style="margin:10px 0 0 18px;color:var(--muted);line-height:1.7">
-              <li>Tạo project miễn phí tại <b>console.firebase.google.com</b>.</li>
-              <li>Bật <b>Authentication</b> › Sign-in method: Email/Password (và Google nếu muốn).</li>
-              <li>Tạo <b>Firestore Database</b> và dán quy tắc bảo mật trong README.</li>
-              <li>Project settings › Your apps › Web app: chép đoạn <b>firebaseConfig</b>.</li>
-              <li>Đổi tên <b>js/config.example.js</b> thành <b>js/config.js</b> rồi dán cấu hình vào.</li>
-            </ol>
-            <p class="small muted mt-3">Xem hướng dẫn chi tiết trong README.md.</p>`}
+          </div>
+          <div class="card">
+            <h2>Tài khoản đám mây</h2>
+            ${cloudDown ? `<p class="small muted">Không tải được dịch vụ đăng nhập đám mây (kiểm tra kết nối Internet). <button class="btn btn-ghost btn-sm" data-auth="retry">Thử lại</button></p>` : cfg ? `
+              <p class="small muted mb-4">Đồng bộ tiến độ giữa máy tính và điện thoại. ${isFile ? "Đăng nhập Google cần mở trang qua địa chỉ http/https (ví dụ GitHub Pages); email/mật khẩu dùng được ngay." : ""}</p>
+              <div class="chips" id="cloudTabs"><button class="chip active" data-tab="login">Đăng nhập</button><button class="chip" data-tab="register">Đăng ký</button></div>
+              <form id="cloudLoginForm" class="auth-form">
+                <input type="email" name="email" placeholder="Email" required autocomplete="email">
+                <input type="password" name="pass" placeholder="Mật khẩu" required autocomplete="current-password">
+                <button class="btn btn-primary" type="submit">Đăng nhập</button>
+                <button class="btn btn-ghost btn-sm" type="button" data-auth="reset">Quên mật khẩu?</button>
+              </form>
+              <form id="cloudRegForm" class="auth-form hidden">
+                <input type="text" name="name" placeholder="Tên hiển thị" maxlength="30">
+                <input type="email" name="email" placeholder="Email" required autocomplete="email">
+                <input type="password" name="pass" placeholder="Mật khẩu (từ 6 ký tự)" required minlength="6" autocomplete="new-password">
+                <button class="btn btn-primary" type="submit">Đăng ký</button>
+              </form>
+              ${isFile ? "" : `<div class="mt-4"><button class="btn btn-ghost" data-auth="google">Đăng nhập bằng Google</button></div>`}
+              <div class="auth-msg" id="cloudMsg"></div>`
+            : `
+              <p class="small" style="color:var(--muted)">Chưa được cấu hình. Để bật đăng nhập bằng email/Google và đồng bộ dữ liệu giữa các thiết bị:</p>
+              <ol class="small" style="margin:10px 0 0 18px;color:var(--muted);line-height:1.7">
+                <li>Tạo project miễn phí tại <b>console.firebase.google.com</b>.</li>
+                <li>Bật <b>Authentication</b> › Sign-in method: Email/Password (và Google nếu muốn).</li>
+                <li>Tạo <b>Firestore Database</b> và dán quy tắc bảo mật trong README.</li>
+                <li>Project settings › Your apps › Web app: chép đoạn <b>firebaseConfig</b>.</li>
+                <li>Đổi tên <b>js/config.example.js</b> thành <b>js/config.js</b> rồi dán cấu hình vào.</li>
+              </ol>
+              <p class="small muted mt-3">Xem hướng dẫn chi tiết trong README.md.</p>`}
+          </div>
         </div>
-      </div>
-      <div class="auth-msg" id="localMsg"></div>`;
+        <div class="auth-msg" id="localMsg"></div>`;
+    }
 
     const show = (id, msg, ok) => { const m = el.querySelector(id); if (m) { m.textContent = msg; m.className = "auth-msg " + (ok ? "ok" : "err"); } };
-    el.querySelector("#localRegForm").addEventListener("submit", async e => {
-      e.preventDefault(); const f = e.target;
-      try { await localRegister(f.name.value, f.pin.value); } catch (err) { show("#localMsg", err.message); }
-    });
     if (el._authClick) el.removeEventListener("click", el._authClick);
     el._authClick = async e => {
       const b = e.target.closest("[data-auth]"); if (!b) return;
@@ -208,10 +225,16 @@
         else if (act === "local-login") { const pin = b.dataset.pin === "1" ? prompt("Nhập mã PIN:") : ""; if (pin === null) return; await localLogin(b.dataset.id, pin); }
         else if (act === "local-delete") { if (confirm("Xoá hồ sơ này cùng toàn bộ tiến độ của nó?")) { localDelete(b.dataset.id); renderLogin(el); } }
         else if (act === "google") await cloudGoogle();
-        else if (act === "reset") { const em = el.querySelector("#cloudLoginForm input[name=email]").value; if (!em) return show("#cloudMsg", "Nhập email trước rồi bấm Quên mật khẩu."); await cloudReset(em); show("#cloudMsg", "Đã gửi email đặt lại mật khẩu.", true); }
+        else if (act === "reset") { const em = el.querySelector("#cloudLoginForm input[name=email]"); if (!em || !em.value) return show("#cloudMsg", "Nhập email trước rồi bấm Quên mật khẩu."); await cloudReset(em.value); show("#cloudMsg", "Đã gửi email đặt lại mật khẩu.", true); }
       } catch (err) { show(act.startsWith("local") ? "#localMsg" : "#cloudMsg", fbError(err)); }
     };
     el.addEventListener("click", el._authClick);
+    if (current) return;
+    const regForm = el.querySelector("#localRegForm");
+    if (regForm) regForm.addEventListener("submit", async e => {
+      e.preventDefault(); const f = e.target;
+      try { await localRegister(f.name.value, f.pin.value); } catch (err) { show("#localMsg", err.message); }
+    });
     if (cfg && !cloudDown) {
       el.querySelector("#cloudTabs").addEventListener("click", e => {
         const b = e.target.closest("[data-tab]"); if (!b) return;

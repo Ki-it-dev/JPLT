@@ -366,7 +366,7 @@
       <div class="card"><h2>Tính từ và danh từ</h2><div class="tbl-wrap"><table class="vtable ref"><thead><tr><th>Thể</th><th>Tính từ い (高い)</th><th>Tính từ な (静か)</th><th>Danh từ (学生)</th></tr></thead><tbody>${R.adjForms.map(r => `<tr><td><b>${esc(r[0])}</b></td><td class="jp">${esc(r[1])}</td><td class="jp">${esc(r[2])}</td><td class="jp">${esc(r[3])}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="card"><h2>Trợ từ thường gặp</h2><div class="tbl-wrap"><table class="vtable ref"><thead><tr><th>Trợ từ</th><th>Cách dùng</th><th>Ví dụ</th></tr></thead><tbody>${R.particles.map(r => `<tr><td class="jp" style="font-size:1.3rem;font-weight:700;color:var(--text)">${esc(r[0])}</td><td>${esc(r[1])}</td><td class="jp">${esc(r[2])}</td></tr>`).join("")}</tbody></table></div></div>`;
   }
-  function loginPage() { setTitle("Đăng nhập"); AUTH.renderLogin(view); }
+  function loginPage() { setTitle(AUTH.current() ? "Tài khoản" : "Đăng nhập"); AUTH.renderLogin(view); }
 
   /* 15 lĩnh vực chủ đề của JF Standard → chủ đề tương ứng trong từng cuốn Marugoto (theo bảng đối chiếu chính thức) */
   const JF_THEMES = [
