@@ -1526,7 +1526,7 @@
     if (!u) { box.innerHTML = `<a class="user-chip" href="#/login"><span class="avatar">?</span><span class="ut"><b>Khách</b><small>Nhấn để đăng nhập</small></span></a>`; return; }
     const st = AUTH.syncState();
     const sync = u.kind === "cloud" ? ({ idle: "đã đồng bộ", saving: "đang lưu…", saved: "đã đồng bộ", error: "lỗi đồng bộ", offline: "ngoại tuyến" }[st] || "") : "lưu trên thiết bị";
-    const av = u.icon ? `<span class="avatar">${u.icon}</span>` : u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="">` : `<span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span>`;
+    const av = u.icon ? `<span class="avatar">${u.icon}</span>` : (u.customPhoto || u.photo) ? `<img class="avatar" src="${esc(u.customPhoto || u.photo)}" alt="" style="object-fit:cover">` : `<span class="avatar">${esc(u.name.slice(0, 1).toUpperCase())}</span>`;
     box.innerHTML = `<a class="user-chip" href="#/login" title="Tài khoản">${av}<span class="ut"><b>${esc(u.name)}</b><small>${sync}</small></span></a><button class="icon-btn" id="logoutBtn" title="Đăng xuất" aria-label="Đăng xuất"><svg width="16" height="16" viewBox="0 0 24 24" style="stroke:currentColor;stroke-width:1.6;fill:none;stroke-linecap:round;stroke-linejoin:round" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4M18 12H9"/></svg></button>`;
     $("#logoutBtn").addEventListener("click", () => { AUTH.logout().catch(console.error); });
   }

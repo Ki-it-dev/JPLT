@@ -25,8 +25,23 @@
   })();
   let cfgResolved = false; cfgReady.then(() => { cfgResolved = true; });
   const listeners = [];
-  let current = null;      // { id, name, kind: "local" | "cloud", email?, photo?, icon? }
+  let current = null;      // { id, name, kind: "local"|"cloud", email?, photo?, icon?, customPhoto? }
   const AVATARS = ["🧑‍🎓","👩‍🎓","👨‍🎓","🐱","🐶","🐼","🦊","🐸","🐧","🦉","🌸","🌻","🍀","🌙","⭐","🔥","💎","🎯","🎨","📚"];
+  function resizeImage(file, size) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas"); c.width = c.height = size;
+        const ctx = c.getContext("2d");
+        const s = Math.min(img.width, img.height), sx = (img.width - s) / 2, sy = (img.height - s) / 2;
+        ctx.drawImage(img, sx, sy, s, s, 0, 0, size, size);
+        resolve(c.toDataURL("image/jpeg", 0.8));
+        URL.revokeObjectURL(img.src);
+      };
+      img.onerror = () => { URL.revokeObjectURL(img.src); reject(new Error("Không đọc được ảnh.")); };
+      img.src = URL.createObjectURL(file);
+    });
+  }
   let fb = null;           // { auth, db }
   let syncTimer = null, syncState = "idle"; // idle | saving | saved | error | offline
   let restoredCloud = null, fbReady = false, fbPromise = null;
@@ -64,9 +79,10 @@
     localStorage.removeItem("marugoto_v1_" + id);
     if (current && current.kind === "local" && current.id === id) logout();
   }
-  async function updateProfile(newName, newIcon) {
+  async function updateProfile(newName, newIcon, newCustomPhoto) {
     if (!current) return;
     newName = (newName || "").trim(); if (!newName) throw new Error("Tên không được để trống.");
+    const patch = { ...current, name: newName, icon: newIcon || "", customPhoto: newCustomPhoto || "" };
     if (current.kind === "local") {
       const users = loadUsers();
       const u = users.find(x => x.id === current.id);
@@ -74,16 +90,17 @@
         if (newName.toLowerCase() !== u.name.toLowerCase() && users.some(x => x.id !== u.id && x.name.toLowerCase() === newName.toLowerCase())) throw new Error("Tên này đã có. Hãy chọn tên khác.");
         u.name = newName; u.icon = newIcon || ""; saveUsers(users);
       }
-      setCurrent({ ...current, name: newName, icon: newIcon || "" }, false);
     } else {
       if (fb && fb.auth.currentUser) { await fb.auth.currentUser.updateProfile({ displayName: newName }); }
-      setCurrent({ ...current, name: newName, icon: newIcon || "" }, false);
     }
+    setCurrent(patch, false);
   }
   function setCurrent(u, fresh = true) {
     const same = current && current.kind === u.kind && current.id === u.id;
     current = { ...u }; delete current.fresh;
-    localStorage.setItem(CUR_KEY, JSON.stringify({ kind: u.kind, id: u.id, name: u.name || "", email: u.email || "", photo: u.photo || "", icon: u.icon || "" }));
+    const save = { kind: u.kind, id: u.id, name: u.name || "", email: u.email || "", photo: u.photo || "", icon: u.icon || "" };
+    if (u.customPhoto) save.customPhoto = u.customPhoto;
+    localStorage.setItem(CUR_KEY, JSON.stringify(save));
     if (!same || fresh) emit({ fresh }); else emit({ fresh: false, silent: true });
     return current;
   }
@@ -164,7 +181,7 @@
     const users = loadUsers();
     const isFile = location.protocol === "file:";
 
-    const avatarHtml = u => u.icon ? `<span class="avatar" style="width:56px;height:56px;font-size:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${u.icon}</span>` : u.photo ? `<img class="avatar" src="${esc(u.photo)}" alt="" style="width:56px;height:56px;border-radius:50%">` : `<span class="avatar" style="width:56px;height:56px;font-size:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${esc((u.name || "?").slice(0, 1).toUpperCase())}</span>`;
+    const avatarHtml = u => u.icon ? `<span class="avatar" style="width:56px;height:56px;font-size:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${u.icon}</span>` : (u.customPhoto || u.photo) ? `<img class="avatar" src="${esc(u.customPhoto || u.photo)}" alt="" style="width:56px;height:56px;border-radius:50%;object-fit:cover">` : `<span class="avatar" style="width:56px;height:56px;font-size:24px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--raised)">${esc((u.name || "?").slice(0, 1).toUpperCase())}</span>`;
     if (current) {
       el.innerHTML = `
         <div class="page-head"><h1>Tài khoản</h1><p>Bạn đang đăng nhập. Quản lý tài khoản và hồ sơ tại đây.</p></div>
@@ -181,9 +198,18 @@
           <div id="profileEditor" class="hidden mt-4" style="border-top:1px solid var(--border);padding-top:12px">
             <label class="small" style="font-weight:600">Tên hiển thị</label>
             <input type="text" id="editName" value="${esc(current.name)}" maxlength="30" style="margin:6px 0 12px;width:100%;max-width:300px">
-            <label class="small" style="font-weight:600">Chọn icon</label>
+            <label class="small" style="font-weight:600">Ảnh đại diện</label>
+            <div style="display:flex;align-items:center;gap:10px;margin:6px 0 12px">
+              <div id="avatarPreview" style="width:56px;height:56px;border-radius:50%;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center;font-size:28px;flex-shrink:0">${current.icon ? current.icon : current.customPhoto ? `<img src="${esc(current.customPhoto)}" style="width:100%;height:100%;object-fit:cover">` : current.photo ? `<img src="${esc(current.photo)}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:24px">${esc(current.name.slice(0, 1).toUpperCase())}</span>`}</div>
+              <div>
+                <label class="btn btn-ghost btn-sm" for="avatarFile" style="cursor:pointer">Tải ảnh lên</label>
+                <input type="file" id="avatarFile" accept="image/*" class="hidden">
+                ${current.customPhoto ? `<button class="btn btn-ghost btn-sm" data-auth="remove-photo" style="color:var(--accent)">Xoá ảnh</button>` : ""}
+              </div>
+            </div>
+            <label class="small" style="font-weight:600">Hoặc chọn icon</label>
             <div class="avatar-grid" style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px">${AVATARS.map(a => `<button type="button" class="avatar-pick${current.icon === a ? " active" : ""}" data-icon="${a}" style="width:40px;height:40px;font-size:22px;border-radius:50%;border:2px solid ${current.icon === a ? "var(--accent)" : "var(--border)"};background:var(--raised);cursor:pointer;display:flex;align-items:center;justify-content:center">${a}</button>`).join("")}
-              <button type="button" class="avatar-pick${!current.icon ? " active" : ""}" data-icon="" style="width:40px;height:40px;font-size:13px;border-radius:50%;border:2px solid ${!current.icon ? "var(--accent)" : "var(--border)"};background:var(--raised);cursor:pointer;display:flex;align-items:center;justify-content:center" title="Mặc định (chữ cái đầu)">Aa</button>
+              <button type="button" class="avatar-pick${!current.icon && !current.customPhoto ? " active" : ""}" data-icon="" style="width:40px;height:40px;font-size:13px;border-radius:50%;border:2px solid ${!current.icon && !current.customPhoto ? "var(--accent)" : "var(--border)"};background:var(--raised);cursor:pointer;display:flex;align-items:center;justify-content:center" title="Mặc định (chữ cái đầu)">Aa</button>
             </div>
             <div class="row" style="gap:8px">
               <button class="btn btn-primary btn-sm" data-auth="save-profile">Lưu</button>
@@ -260,22 +286,43 @@
           const nameVal = (el.querySelector("#editName") || {}).value;
           const picked = el.querySelector(".avatar-pick.active");
           const icon = picked ? picked.dataset.icon || "" : "";
-          await updateProfile(nameVal, icon);
+          const previewImg = el.querySelector("#avatarPreview img");
+          const customPhoto = icon ? "" : (previewImg ? previewImg.src : "");
+          await updateProfile(nameVal, icon, customPhoto);
           renderLogin(el);
+        }
+        else if (act === "remove-photo") {
+          const preview = el.querySelector("#avatarPreview");
+          if (preview) preview.innerHTML = `<span style="font-size:24px">${esc(current.name.slice(0, 1).toUpperCase())}</span>`;
+          el._pendingPhoto = "";
+          const rmBtn = b; if (rmBtn) rmBtn.remove();
         }
         else if (act === "local-login") { const pin = b.dataset.pin === "1" ? prompt("Nhập mã PIN:") : ""; if (pin === null) return; await localLogin(b.dataset.id, pin); }
         else if (act === "local-delete") { if (confirm("Xoá hồ sơ này cùng toàn bộ tiến độ của nó?")) { localDelete(b.dataset.id); renderLogin(el); } }
         else if (act === "google") await cloudGoogle();
         else if (act === "reset") { const em = el.querySelector("#cloudLoginForm input[name=email]"); if (!em || !em.value) return show("#cloudMsg", "Nhập email trước rồi bấm Quên mật khẩu."); await cloudReset(em.value); show("#cloudMsg", "Đã gửi email đặt lại mật khẩu.", true); }
-      } catch (err) { show(act.startsWith("local") || act.startsWith("save") || act.startsWith("edit") ? "#editMsg" : act.startsWith("cloud") || act === "google" || act === "reset" ? "#cloudMsg" : "#localMsg", typeof err === "string" ? err : err.message || fbError(err)); }
+      } catch (err) { const msg = typeof err === "string" ? err : err.message || fbError(err); show(act.startsWith("save") || act.startsWith("edit") || act.startsWith("remove") ? "#editMsg" : act.startsWith("cloud") || act === "google" || act === "reset" ? "#cloudMsg" : "#localMsg", msg); }
     };
     el.addEventListener("click", el._authClick);
     if (current) {
       const grid = el.querySelector(".avatar-grid");
+      const preview = el.querySelector("#avatarPreview");
       if (grid) grid.addEventListener("click", e => {
         const pick = e.target.closest(".avatar-pick"); if (!pick) return;
         grid.querySelectorAll(".avatar-pick").forEach(p => { p.classList.remove("active"); p.style.borderColor = "var(--border)"; });
         pick.classList.add("active"); pick.style.borderColor = "var(--accent)";
+        if (preview && pick.dataset.icon) preview.innerHTML = pick.dataset.icon;
+        else if (preview && !pick.dataset.icon) preview.innerHTML = `<span style="font-size:24px">${esc(current.name.slice(0, 1).toUpperCase())}</span>`;
+      });
+      const fileInput = el.querySelector("#avatarFile");
+      if (fileInput) fileInput.addEventListener("change", async e => {
+        const file = e.target.files[0]; if (!file) return;
+        if (file.size > 5 * 1024 * 1024) { show("#editMsg", "Ảnh quá lớn (tối đa 5 MB)."); return; }
+        try {
+          const dataUrl = await resizeImage(file, 96);
+          if (preview) preview.innerHTML = `<img src="${dataUrl}" style="width:100%;height:100%;object-fit:cover">`;
+          if (grid) grid.querySelectorAll(".avatar-pick").forEach(p => { p.classList.remove("active"); p.style.borderColor = "var(--border)"; });
+        } catch (err) { show("#editMsg", err.message); }
       });
       return;
     }
@@ -300,8 +347,8 @@
   function init() {
     try {
       const c = JSON.parse(localStorage.getItem(CUR_KEY) || "null");
-      if (c && c.kind === "local") { const u = loadUsers().find(x => x.id === c.id); if (u) current = { id: u.id, name: u.name, kind: "local", icon: u.icon || "" }; }
-      else if (c && c.kind === "cloud" && c.id) { current = { id: c.id, name: c.name || "", kind: "cloud", email: c.email || "", photo: c.photo || "", icon: c.icon || "" }; restoredCloud = current; }
+      if (c && c.kind === "local") { const u = loadUsers().find(x => x.id === c.id); if (u) current = { id: u.id, name: u.name, kind: "local", icon: u.icon || "", customPhoto: c.customPhoto || "" }; }
+      else if (c && c.kind === "cloud" && c.id) { current = { id: c.id, name: c.name || "", kind: "cloud", email: c.email || "", photo: c.photo || "", icon: c.icon || "", customPhoto: c.customPhoto || "" }; restoredCloud = current; }
     } catch { /* bỏ qua */ }
     // Chỉ tải Firebase SDK khi có phiên đám mây đã lưu; khách / hồ sơ cục bộ không tải gì (trang Đăng nhập và Hỏi AI tự gọi ensureFirebase)
     if (current && current.kind === "cloud") ensureFirebase().catch(e => { console.warn("Firebase:", e.message); });
