@@ -58,7 +58,7 @@
   const AUTH = window.AUTH; AUTH.init();
   const KEY = () => AUTH.storageKey();
   // Hàm (không phải object dùng chung) để mỗi hồ sơ / mỗi lần đặt lại có object lồng nhau riêng
-  const defaultStore = () => ({ done: {}, quiz: {}, saved: {}, srs: {}, streak: { last: "", count: 0 }, theme: "light", lastLesson: "", kanaQuiz: { best: 0 }, write: {}, updatedAt: 0 });
+  const defaultStore = () => ({ done: {}, quiz: {}, saved: {}, srs: {}, srsData: {}, streak: { last: "", count: 0 }, theme: "light", lastLesson: "", kanaQuiz: { best: 0 }, write: {}, updatedAt: 0 });
   const mergeStore = data => { const d = defaultStore(), src = data && typeof data === "object" ? data : {}; for (const k of Object.keys(d)) { const v = src[k]; if (v !== undefined && v !== null && typeof v === typeof d[k]) d[k] = v; } return d; };
   let store = loadStore();
   function loadStore() { try { return mergeStore(JSON.parse(localStorage.getItem(KEY()) || "{}")); } catch { return defaultStore(); } }
@@ -71,6 +71,22 @@
     store.streak.last = t; save(); renderStreak();
   }
   function renderStreak() { const n = store.streak.count || 0; $("#streakChip").textContent = n + (n === 1 ? " ngày" : " ngày liên tiếp"); }
+
+  /* ---------------- SRS (SM-2) ---------------- */
+  function srsGrade(data, quality) {
+    let { ivl = 0, ease = 2.5, reps = 0 } = data || {};
+    if (quality < 3) { reps = 0; ivl = 1; }
+    else { reps++; if (reps === 1) ivl = 1; else if (reps === 2) ivl = 3; else ivl = Math.round(ivl * ease); }
+    ease = Math.max(1.3, ease + 0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+    return { due: new Date(Date.now() + ivl * 864e5).toISOString().slice(0, 10), ivl, ease: Math.round(ease * 100) / 100, reps };
+  }
+  function srsDueCards(scope) {
+    const today = todayKey();
+    return Object.entries(store.srsData).filter(([k, v]) => (!scope || k.startsWith(scope + ":")) && v.due <= today);
+  }
+  function srsTotalCards(scope) {
+    return Object.keys(store.srsData).filter(k => !scope || k.startsWith(scope + ":")).length;
+  }
 
   /* ---------------- Dữ liệu ---------------- */
   const LEVELS = () => (window.MARUGOTO && window.MARUGOTO.levels) || [];
@@ -111,7 +127,7 @@
   /* ---------------- Router ---------------- */
   const view = $("#view");
   const routes = {
-    "": home, home, course, level, lesson, kana, kanji, flashcards, quiz, search, progress, vocab: vocabPage, login: loginPage, grammar: grammarPage, write: writePage
+    "": home, home, course, level, lesson, kana, kanji, flashcards, quiz, srs: srsReview, search, progress, vocab: vocabPage, login: loginPage, grammar: grammarPage, write: writePage
   };
 
   /* =====================================================================
@@ -462,6 +478,7 @@
         <a class="quick" href="#/kanji"><b>Kanji</b><span>Theo từng bài học</span></a>
         <a class="quick" href="#/write"><b>Luyện viết</b><span>Thứ tự nét, tập viết</span></a>
         <a class="quick" href="#/flashcards"><b>Flashcard</b><span>Ôn từ vựng</span></a>
+        <a class="quick" href="#/srs"><b>Ôn tập SRS</b><span>${srsDueCards().length ? srsDueCards().length + " từ cần ôn hôm nay" : "Lặp lại ngắt quãng"}</span></a>
         <a class="quick" href="#/quiz"><b>Kiểm tra</b><span>Trắc nghiệm theo cấp</span></a>
         <a class="quick" href="#/search"><b>Tra cứu</b><span>Từ vựng và ngữ pháp</span></a>
         <a class="quick" href="#/progress"><b>Tiến độ</b><span>Theo dõi việc học</span></a>
@@ -879,6 +896,19 @@
     }
     return qs;
   }
+  function listenQuestions(vocab, pool, n) {
+    const qs = [];
+    for (const v of pick(vocab, Math.min(n, vocab.length))) {
+      const others = pick(pool.filter(o => o.vi !== v.vi && o.jp !== v.jp), 3);
+      if (others.length < 3) continue;
+      if (Math.random() < 0.5) {
+        qs.push({ type: "listen", listen: true, prompt: "Nghe và chọn nghĩa đúng:", q: "", say: v.kana || v.jp, options: shuffle([v, ...others].map(o => o.vi)), answer: v.vi, explain: `${v.jp}${v.kana && v.kana !== v.jp ? "（" + v.kana + "）" : ""} = ${v.vi}`, cat: "listen" });
+      } else {
+        qs.push({ type: "listen", listen: true, prompt: "Bạn nghe thấy từ nào?", q: "", say: v.kana || v.jp, options: shuffle([v, ...others].map(o => o.jp)), answer: v.jp, explain: `${v.jp}${v.kana && v.kana !== v.jp ? "（" + v.kana + "）" : ""} = ${v.vi}`, jpOptions: true, cat: "listen" });
+      }
+    }
+    return qs;
+  }
   // Câu hỏi soạn sẵn trong bài: xáo lựa chọn mỗi lần (đáp án so theo giá trị nên vị trí không quan trọng)
   const customQ = (x, prompt = "") => ({ type: "custom", prompt, q: x.q, options: shuffle(x.options.slice()), answer: x.options[x.answer], explain: x.explain || "", jpOptions: true });
   const lessonCustomQs = lv => lessonsOf(lv).flatMap(ls => (ls.quiz || []).map(x => customQ(x, `Bài ${ls.num}`)));
@@ -890,26 +920,29 @@
     return shuffle([...own, ...vq, ...kq]).slice(0, 12);
   }
 
-  function runQuiz(container, questions, { onFinish } = {}) {
+  function runQuiz(container, questions, { onFinish, showBreakdown } = {}) {
     if (!questions.length) { container.innerHTML = `<div class="empty">Chưa đủ dữ liệu để tạo câu hỏi.</div>`; return; }
     let i = 0, score = 0, streak = 0, best = 0, answered = false;
-    const total = questions.length;
+    const total = questions.length, results = [];
     const render = () => {
       if (i >= total) return finish();
       const qq = questions[i]; answered = false;
+      const listenHtml = qq.listen ? `<button class="listen-play" data-say="${esc(qq.say)}">${SPEAKER_SVG}<span>Nhấn để nghe lại</span></button>` : "";
       container.innerHTML = `<div class="quiz-box">
         <div class="quiz-meta"><span>Câu <b>${i + 1}</b>/${total}</span><span>Điểm: <b>${score}</b> · Chuỗi đúng: <b>${streak}</b></span></div>
         <div class="progress"><div style="width:${i / total * 100}%"></div></div>
         <div class="quiz-prompt mt-6">${esc(qq.prompt)}</div>
-        <div class="quiz-q ${qq.q && qq.q.length <= 4 ? "big" : ""}">${esc(qq.q)} ${qq.say ? spk(qq.say) : ""}</div>
+        <div class="quiz-q ${qq.listen ? "listen-q" : qq.q && qq.q.length <= 4 ? "big" : ""}">${qq.listen ? listenHtml : `${esc(qq.q)} ${qq.say ? spk(qq.say) : ""}`}</div>
         <div class="quiz-opts">${qq.options.map(o => `<button data-opt="${esc(o)}" ${qq.jpOptions ? 'lang="ja"' : ""}>${esc(o)}</button>`).join("")}</div>
         <div id="qExplain"></div>
         <div class="mt-5"><button class="btn btn-primary hidden" id="qNext">Câu tiếp →</button></div>
       </div>`;
-      if (qq.say && ttsEnabled) speak(qq.say);
+      if (qq.listen && ttsEnabled) speak(qq.say);
+      else if (qq.say && ttsEnabled) speak(qq.say);
       $$(".quiz-opts button", container).forEach(b => b.addEventListener("click", () => {
         if (answered) return; answered = true;
         const ok = b.dataset.opt === qq.answer;
+        results.push({ cat: qq.cat || "", ok });
         if (ok) { b.classList.add("correct"); score++; streak++; best = Math.max(best, streak); }
         else { b.classList.add("wrong"); streak = 0; $$(".quiz-opts button", container).forEach(c => { if (c.dataset.opt === qq.answer) c.classList.add("correct"); }); }
         $$(".quiz-opts button", container).forEach(c => c.disabled = true);
@@ -919,14 +952,22 @@
         nb.addEventListener("click", () => { i++; render(); });
       }));
     };
+    const CAT_LABELS = { vocab: "Từ vựng", kanji: "Đọc kanji", grammar: "Ngữ pháp", listen: "Luyện nghe" };
     const finish = () => {
-      const pct = score / total; let emoji, msg;
-      if (pct === 1) { emoji = "Hoàn hảo"; msg = "すごい！ Đúng tất cả."; }
-      else if (pct >= 0.7) { emoji = "Rất tốt"; msg = "Tiếp tục phát huy nhé."; }
-      else if (pct >= 0.4) { emoji = "Khá"; msg = "Ôn lại từ vựng rồi thử lại nhé."; }
-      else { emoji = "Cần ôn thêm"; msg = "Học flashcard trước rồi quay lại nhé."; }
-      container.innerHTML = `<div class="quiz-box quiz-result"><span class="big">${emoji}: ${score}/${total}</span><p class="muted">Chuỗi đúng dài nhất ${best} · ${msg}</p><p class="mt-5"><button class="btn btn-primary" id="qAgain">Làm lại</button></p></div>`;
-      $("#qAgain", container).addEventListener("click", () => { i = 0; score = 0; streak = 0; best = 0; shuffle(questions); render(); });
+      const pct = score / total; let grade, msg;
+      if (pct >= 0.9) { grade = "A"; msg = "すごい！ Xuất sắc."; }
+      else if (pct >= 0.8) { grade = "B"; msg = "Rất tốt, tiếp tục phát huy."; }
+      else if (pct >= 0.7) { grade = "B"; msg = "Tiếp tục phát huy nhé."; }
+      else if (pct >= 0.5) { grade = "C"; msg = "Ôn lại từ vựng rồi thử lại nhé."; }
+      else { grade = "D"; msg = "Cần ôn thêm, thử flashcard hoặc SRS."; }
+      let breakdown = "";
+      if (showBreakdown && results.some(r => r.cat)) {
+        const cats = {};
+        for (const r of results) { if (!r.cat) continue; if (!cats[r.cat]) cats[r.cat] = { ok: 0, n: 0 }; cats[r.cat].n++; if (r.ok) cats[r.cat].ok++; }
+        breakdown = `<div class="quiz-breakdown mt-5"><h3 class="m-0 mb-3">Chi tiết theo loại</h3>${Object.entries(cats).map(([c, v]) => `<div class="row between mb-3"><span>${CAT_LABELS[c] || c}</span><span><b>${v.ok}/${v.n}</b> <span class="muted small">(${Math.round(v.ok / v.n * 100)}%)</span></span></div>`).join("")}</div>`;
+      }
+      container.innerHTML = `<div class="quiz-box quiz-result"><span class="big">${showBreakdown ? grade + " · " : ""}${score}/${total}</span><p class="muted">Chuỗi đúng dài nhất ${best} · ${msg}</p>${breakdown}<p class="mt-5"><button class="btn btn-primary" id="qAgain">Làm lại</button></p></div>`;
+      $("#qAgain", container).addEventListener("click", () => { i = 0; score = 0; streak = 0; best = 0; results.length = 0; shuffle(questions); render(); });
       touchStreak(); if (onFinish) onFinish(score, total);
     };
     render();
@@ -1068,11 +1109,12 @@
     setTitle("Kiểm tra");
     let lv = levelById(levelId) || LEVELS()[0]; if (!lv) return notFound();
     if (!(await need(lv.id))) return;
-    lv = levelById(lv.id); // đối tượng đầy đủ sau khi tải gói
-    const types = [["vocab", "Từ vựng"], ["kanji", "Đọc kanji"], ["grammar", "Ngữ pháp"], ["mix", "Tổng hợp"]];
-    if (!types.some(t => t[0] === type)) type = "vocab"; // chỉ nhận giá trị hợp lệ từ URL
+    lv = levelById(lv.id);
+    const types = [["vocab", "Từ vựng"], ["kanji", "Đọc kanji"], ["grammar", "Ngữ pháp"], ["listen", "Luyện nghe"], ["mix", "Tổng hợp"]];
+    if (!types.some(t => t[0] === type)) type = "vocab";
+    const isMix = type === "mix";
     view.innerHTML = `
-      <div class="page-head"><h1>Kiểm tra</h1><p>Bài kiểm tra 15 câu được tạo ngẫu nhiên từ nội dung của cấp độ đã chọn.</p></div>
+      <div class="page-head"><h1>Kiểm tra</h1><p>${isMix ? "Bài kiểm tra tổng hợp 20 câu: từ vựng, đọc kanji, ngữ pháp và nghe. Chấm điểm theo loại." : "Bài kiểm tra 15 câu được tạo ngẫu nhiên từ nội dung của cấp độ đã chọn."}</p></div>
       <div class="chips">${levelChips(lv.id, l => `#/quiz/${l.id}/${type}`)}</div>
       <div class="chips">${types.map(([id, label]) => `<button class="chip ${id === type ? "active" : ""}" data-go="#/quiz/${lv.id}/${id}">${label}</button>`).join("")}</div>
       <div class="card"><div id="globalQuiz"></div></div>`;
@@ -1081,9 +1123,129 @@
     if (type === "vocab") qs = vocabQuestions(pool, pool, 15);
     else if (type === "kanji") qs = kanjiReadQuestions(pool, pool, 15);
     else if (type === "grammar") qs = pick(lessonCustomQs(lv), 15);
-    else qs = shuffle([...vocabQuestions(pool, pool, 6), ...kanjiReadQuestions(pool, pool, 4), ...pick(lessonCustomQs(lv), 5)]);
-    if (type === "kanji" && !qs.length) { $("#globalQuiz").innerHTML = `<div class="empty">Cấp độ này chưa có từ viết bằng kanji để luyện đọc. Hãy thử từ cấp A2 trở lên.</div>`; return; }
-    runQuiz($("#globalQuiz"), qs);
+    else if (type === "listen") qs = listenQuestions(pool, pool, 15);
+    else {
+      const vqs = vocabQuestions(pool, pool, 6).map(q => ({ ...q, cat: "vocab" }));
+      const kqs = kanjiReadQuestions(pool, pool, 4).map(q => ({ ...q, cat: "kanji" }));
+      const gqs = pick(lessonCustomQs(lv), 5).map(q => ({ ...q, cat: "grammar" }));
+      const lqs = listenQuestions(pool, pool, 5).map(q => ({ ...q, cat: "listen" }));
+      qs = shuffle([...vqs, ...kqs, ...gqs, ...lqs]);
+    }
+    if ((type === "kanji" || type === "listen") && !qs.length) { $("#globalQuiz").innerHTML = `<div class="empty">Cấp độ này chưa đủ từ vựng để tạo câu hỏi dạng này. Hãy thử từ cấp A2 trở lên.</div>`; return; }
+    runQuiz($("#globalQuiz"), qs, { showBreakdown: isMix });
+  }
+
+  /* =====================================================================
+     ÔN TẬP LẶP LẠI (SRS)
+     ===================================================================== */
+  async function srsReview(levelId = "a1") {
+    setTitle("Ôn tập SRS");
+    let lv = levelById(levelId) || LEVELS()[0]; if (!lv) return notFound();
+    if (!(await need(lv.id))) return;
+    lv = levelById(lv.id);
+    const today = todayKey();
+    const pool = allVocab(l => l.id === lv.id);
+    const getDue = () => pool.filter(v => { const d = store.srsData[v.key]; return d && d.due <= today; });
+    const getNew = () => pool.filter(v => !store.srsData[v.key]);
+    const NEW_PER_SESSION = 10;
+
+    const renderPage = () => {
+      const due = getDue(), newCards = getNew(), total = srsTotalCards(lv.id);
+      view.innerHTML = `
+        <div class="page-head"><h1>Ôn tập lặp lại (SRS)</h1><p>Thuật toán SM-2 tính toán thời điểm ôn tối ưu cho từng từ. Từ khó sẽ xuất hiện thường xuyên hơn, từ đã thuộc ngày càng thưa dần.</p></div>
+        <div class="chips">${levelChips(lv.id, l => `#/srs/${l.id}`)}</div>
+        <div class="kpis mt-6">
+          <div class="stat"><b>${due.length}</b><span>Cần ôn hôm nay</span></div>
+          <div class="stat"><b>${newCards.length}</b><span>Từ chưa học</span></div>
+          <div class="stat"><b>${total}</b><span>Tổng trong hệ thống</span></div>
+        </div>
+        <div class="card mt-6">
+          ${due.length > 0 ? `<p>Có <b>${due.length}</b> từ cần ôn hôm nay${newCards.length > 0 ? ` và <b>${Math.min(NEW_PER_SESSION, newCards.length)}</b> từ mới sẽ được thêm vào` : ""}.</p><button class="btn btn-primary" id="srsStart">Bắt đầu ôn tập</button>`
+          : newCards.length > 0 ? `<p>Không có từ nào cần ôn hôm nay. Thêm <b>${Math.min(NEW_PER_SESSION, newCards.length)}</b> từ mới để bắt đầu học.</p><button class="btn btn-primary" id="srsStart">Học từ mới</button>`
+          : total > 0 ? `<p>Tuyệt vời! Đã ôn hết tất cả từ của ${esc(lv.name)} cho hôm nay. Quay lại vào ngày mai.</p>`
+          : `<p>Chưa có từ nào trong hệ thống. Nhấn bên dưới để thêm từ vựng của ${esc(lv.name)} vào SRS.</p><button class="btn btn-primary" id="srsStart">Thêm từ mới</button>`}
+        </div>
+        ${total > 0 ? `<div class="card mt-4"><h3 class="m-0">Phân bố khoảng cách ôn</h3><div class="srs-dist mt-4">${srsDistribution(lv.id)}</div></div>` : ""}`;
+      const btn = $("#srsStart"); if (btn) btn.addEventListener("click", startSession);
+    };
+
+    function srsDistribution(scope) {
+      const buckets = { "1 ngày": 0, "2-3 ngày": 0, "4-7 ngày": 0, "1-2 tuần": 0, "2+ tuần": 0 };
+      for (const [k, v] of Object.entries(store.srsData)) {
+        if (scope && !k.startsWith(scope + ":")) continue;
+        const d = v.ivl || 1;
+        if (d <= 1) buckets["1 ngày"]++;
+        else if (d <= 3) buckets["2-3 ngày"]++;
+        else if (d <= 7) buckets["4-7 ngày"]++;
+        else if (d <= 14) buckets["1-2 tuần"]++;
+        else buckets["2+ tuần"]++;
+      }
+      const max = Math.max(1, ...Object.values(buckets));
+      return Object.entries(buckets).map(([label, n]) => `<div class="srs-bar-row"><span class="small">${label}</span><div class="srs-bar"><div style="width:${n / max * 100}%"></div></div><span class="small muted">${n}</span></div>`).join("");
+    }
+
+    function startSession() {
+      const due = getDue(), newCards = getNew();
+      const deck = [...shuffle(due.map(v => ({ ...v, srs: store.srsData[v.key] }))).sort((a, b) => (a.srs.ivl || 1) - (b.srs.ivl || 1))];
+      const addNew = pick(newCards, Math.min(NEW_PER_SESSION, newCards.length));
+      for (const v of addNew) deck.push({ ...v, srs: null });
+      if (!deck.length) { renderPage(); return; }
+      let i = 0, stats = { again: 0, good: 0, easy: 0 };
+      const area = view;
+
+      const renderCard = () => {
+        if (i >= deck.length) return finishSession();
+        const c = deck[i], isNew = !c.srs;
+        area.innerHTML = `
+          <div class="page-head"><h1>Ôn tập SRS</h1><p class="muted">${lvBadge(lv)} Thẻ ${i + 1}/${deck.length} ${isNew ? '<span class="tag">Mới</span>' : ""}</p></div>
+          <div class="flash-wrap">
+            <div class="flash-card" id="fc"><div class="flash-inner">
+              <div class="flash-face front"><span class="tag">${esc(c.level.code)} · Bài ${c.lesson.num}</span><div class="big">${esc(c.jp)}</div><div class="sub">${esc(c.kana && c.kana !== c.jp ? c.kana : "")}</div><div class="sub small">(nhấn để lật)</div></div>
+              <div class="flash-face back"><div class="big">${esc(c.vi)}</div><div class="sub">${esc(c.romaji || "")}</div>${c.type ? `<div class="sub small">${esc(c.type)}</div>` : ""}</div>
+            </div></div>
+            <div class="srs-controls" id="srsCtrl" hidden>
+              <button class="btn srs-btn srs-again" data-q="1">Quên<span class="small">1 ngày</span></button>
+              <button class="btn srs-btn srs-good" data-q="3">Nhớ<span class="small">${isNew ? "1 ngày" : srsPreview(c.srs, 3)}</span></button>
+              <button class="btn srs-btn srs-easy" data-q="5">Dễ<span class="small">${isNew ? "3 ngày" : srsPreview(c.srs, 5)}</span></button>
+            </div>
+            <div class="muted small mt-3">${isNew ? "Từ mới" : `Khoảng cách hiện tại: ${c.srs.ivl} ngày`} · <a href="#/lesson/${c.level.id}/${c.lesson.num}/tuvung">Mở bài ${c.lesson.num}</a></div>
+          </div>`;
+        const fc = $("#fc");
+        fc.addEventListener("click", () => { fc.classList.toggle("flipped"); $("#srsCtrl").hidden = false; speakIf(c.kana || c.jp); });
+        speakIf(c.kana || c.jp);
+        $$(".srs-btn").forEach(b => b.addEventListener("click", () => {
+          const q = +b.dataset.q;
+          if (q === 1) stats.again++; else if (q === 3) stats.good++; else stats.easy++;
+          store.srsData[c.key] = srsGrade(c.srs, q);
+          save(); i++; renderCard();
+        }));
+      };
+
+      const finishSession = () => {
+        const total = stats.again + stats.good + stats.easy;
+        area.innerHTML = `
+          <div class="page-head"><h1>Ôn tập SRS</h1></div>
+          <div class="card quiz-box quiz-result">
+            <span class="big">Đã ôn ${total} thẻ</span>
+            <div class="srs-finish-stats mt-4">
+              <div class="row between mb-3"><span>Quên (ôn lại ngày mai)</span><b>${stats.again}</b></div>
+              <div class="row between mb-3"><span>Nhớ</span><b>${stats.good}</b></div>
+              <div class="row between mb-3"><span>Dễ</span><b>${stats.easy}</b></div>
+            </div>
+            <p class="mt-5"><button class="btn btn-primary" id="srsBack">Quay lại</button></p>
+          </div>`;
+        touchStreak();
+        $("#srsBack").addEventListener("click", () => { location.hash = `#/srs/${lv.id}`; });
+      };
+      renderCard();
+    }
+
+    function srsPreview(data, quality) {
+      const next = srsGrade(data, quality);
+      return next.ivl >= 30 ? Math.round(next.ivl / 30) + " tháng" : next.ivl >= 7 ? Math.round(next.ivl / 7) + " tuần" : next.ivl + " ngày";
+    }
+
+    renderPage();
   }
 
   /* ---- Chuẩn hoá & chấm điểm tra cứu ---- */
