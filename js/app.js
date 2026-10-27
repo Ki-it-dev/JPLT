@@ -127,7 +127,7 @@
   /* ---------------- Router ---------------- */
   const view = $("#view");
   const routes = {
-    "": home, home, course, level, lesson, kana, kanji, flashcards, quiz, srs: srsReview, search, progress, vocab: vocabPage, login: loginPage, grammar: grammarPage, write: writePage
+    "": home, home, course, level, lesson, kana, kanji, flashcards, quiz, srs: srsReview, search, progress, vocab: vocabPage, login: loginPage, grammar: grammarPage, write: writePage, resources
   };
 
   /* =====================================================================
@@ -429,6 +429,39 @@
   const topicVocabCount = t => t.lessons.reduce((s, ls) => s + lessonCounts(ls).vocab, 0);
   function setTitle(t) { $("#topbarTitle").textContent = t; document.title = t + " — まるごと Học tiếng Nhật"; }
   function notFound() { setTitle("Không tìm thấy"); view.innerHTML = `<div class="card empty">Không tìm thấy trang. <a href="#/">Về trang chủ</a></div>`; }
+
+  /* =====================================================================
+     TÀI NGUYÊN BÊN NGOÀI
+     ===================================================================== */
+  const EXT_COURSES = [
+    { id: "riki-n4", name: "Riki N4", provider: "Riki.edu.vn", level: "N4", desc: "Khóa học tiếng Nhật N4 trực tuyến trên nền tảng Riki — bài giảng video, bài tập, luyện nghe.", url: "https://riki.edu.vn/online/my-course/12?lesson_id=7675&current_time=0&lesson_type=2", icon: "🎓", tags: ["video", "N4", "có phí"] },
+  ];
+  function resources() {
+    setTitle("Tài nguyên");
+    const grouped = new Map();
+    for (const c of EXT_COURSES) { const lv = c.level || "Khác"; if (!grouped.has(lv)) grouped.set(lv, []); grouped.get(lv).push(c); }
+    view.innerHTML = `
+      <div class="page-head"><h1>Tài nguyên bên ngoài</h1><p>Các khóa học, kênh và tài liệu học tiếng Nhật bổ trợ ngoài giáo trình Marugoto.</p></div>
+      ${[...grouped.entries()].map(([lv, items]) => `
+        <h2 class="section-head" style="margin-top:24px">${esc(lv)}</h2>
+        <div class="grid grid-2">${items.map(c => `
+          <a href="${esc(c.url)}" target="_blank" rel="noopener" class="card ext-card" style="text-decoration:none;color:inherit;display:block">
+            <div class="row" style="gap:12px;align-items:flex-start">
+              <span style="font-size:32px;line-height:1">${c.icon || "📖"}</span>
+              <div style="flex:1">
+                <div style="font-weight:600;font-size:var(--fs-section)">${esc(c.name)}</div>
+                <div class="small muted">${esc(c.provider)}</div>
+              </div>
+              <svg width="18" height="18" viewBox="0 0 24 24" style="stroke:var(--muted);stroke-width:1.6;fill:none;flex-shrink:0;margin-top:2px"><path d="M7 17 17 7M17 7H8M17 7v9"/></svg>
+            </div>
+            <p class="small" style="margin:10px 0 8px">${esc(c.desc)}</p>
+            <div class="row" style="gap:6px;flex-wrap:wrap">${(c.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>
+          </a>`).join("")}
+        </div>`).join("")}
+      <div class="card mt-4" style="background:var(--raised)">
+        <p class="small muted" style="margin:0">Đây là các tài nguyên bên ngoài, không thuộc trang này. Bạn cần tài khoản riêng trên từng nền tảng để truy cập nội dung có phí.</p>
+      </div>`;
+  }
 
   /* =====================================================================
      TRANG CHỦ
