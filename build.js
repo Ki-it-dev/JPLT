@@ -10,7 +10,8 @@ const CHECK_ONLY = process.argv.includes("--check");
 const ROOT = __dirname, DATA = path.join(ROOT, "js", "data"), OUT = path.join(ROOT, "js", "pack"), TMP = path.join(ROOT, "js", "pack.tmp");
 const LEVEL_FILES = {
   "a1": ["a1.js", "a1-2.js"], "a2-1": ["a2-1.js", "a2-1-2.js"], "a2-2": ["a2-2.js", "a2-2-2.js"],
-  "a2b1": ["a2b1.js", "a2b1-2.js"], "b1-1": ["b1-1.js", "b1-1-2.js"], "b1-2": ["b1-2.js", "b1-2-2.js"]
+  "a2b1": ["a2b1.js", "a2b1-2.js"], "b1-1": ["b1-1.js", "b1-1-2.js"], "b1-2": ["b1-2.js", "b1-2-2.js"],
+  "riki": ["riki.js"]
 };
 const EXTRA_FILES = ["kanji-info.js", "kanji-mn.js", "dict-extra.js"];
 const RE_KANJI = /[一-鿿]/;
