@@ -1155,10 +1155,10 @@
       if (!deck.length) { $("#fcArea").innerHTML = `<div class="card empty">${scope === "saved" ? "Bạn chưa lưu từ nào. Vào bài học, nhấn ☆ cạnh từ để lưu." : "Không có từ nào trong phạm vi này."}</div>`; return; }
       // ưu tiên từ chưa nhớ lên trước
       deck = shuffle(deck).sort((a, b) => (store.srs[a.key] || 0) - (store.srs[b.key] || 0));
-      let i = 0, known = 0;
+      let i = 0; const graded = {};
       const area = $("#fcArea");
       const render = () => {
-        if (i >= deck.length) { area.innerHTML = `<div class="card quiz-box quiz-result"><span class="big">Đã ôn ${deck.length} thẻ</span><p class="muted">Nhớ ${known} · Chưa nhớ ${deck.length - known}</p><p class="mt-5"><button class="btn btn-primary" id="fcAgain">Ôn lại</button></p></div>`; $("#fcAgain").addEventListener("click", start); touchStreak(); return; }
+        if (i >= deck.length) { const known = Object.values(graded).filter(Boolean).length, skipped = deck.length - Object.keys(graded).length; area.innerHTML = `<div class="card quiz-box quiz-result"><span class="big">Đã ôn ${deck.length} thẻ</span><p class="muted">Nhớ ${known} · Chưa nhớ ${deck.length - known - skipped}${skipped ? ` · Bỏ qua ${skipped}` : ""}</p><p class="mt-5"><button class="btn btn-ghost" id="fcBack">Xem lại thẻ cuối</button> <button class="btn btn-primary" id="fcAgain">Ôn lại</button></p></div>`; $("#fcAgain").addEventListener("click", start); $("#fcBack").addEventListener("click", () => { i = deck.length - 1; render(); }); touchStreak(); return; }
         const c = deck[i];
         const front = reverse ? c.vi : c.jp, back = reverse ? c.jp : c.vi;
         area.innerHTML = `<div class="flash-wrap">
@@ -1171,16 +1171,25 @@
             <button class="btn btn-ghost" id="fcSay">Nghe</button>
             <button class="btn btn-primary" id="fcYes">Đã nhớ</button>
           </div>
-          <div class="muted small">Thẻ ${i + 1} / ${deck.length} · <a href="#/lesson/${c.level.id}/${c.lesson.num}/tuvung">Mở bài ${c.lesson.num}</a></div>
+          <div class="flash-nav">
+            <button class="btn btn-ghost btn-sm" id="fcPrev" ${i === 0 ? "disabled" : ""} title="Thẻ trước (←)">← Trước</button>
+            <span class="muted small">Thẻ ${i + 1} / ${deck.length}${graded[i] !== undefined ? (graded[i] ? " · đã nhớ" : " · chưa nhớ") : ""} · <a href="#/lesson/${c.level.id}/${c.lesson.num}/tuvung">Mở bài ${c.lesson.num}</a></span>
+            <button class="btn btn-ghost btn-sm" id="fcNext" title="Thẻ tiếp (→)">${i === deck.length - 1 ? "Kết thúc" : "Tiếp"} →</button>
+          </div>
         </div>`;
         const fc = $("#fc"); fc.addEventListener("click", () => { fc.classList.toggle("flipped"); if (!reverse || fc.classList.contains("flipped")) speakIf(c.kana || c.jp); });
         $("#fcSay").addEventListener("click", () => speak(c.kana || c.jp));
-        $("#fcYes").addEventListener("click", () => { store.srs[c.key] = Math.min(3, (store.srs[c.key] || 0) + 1); save(); known++; i++; render(); });
-        $("#fcNo").addEventListener("click", () => { store.srs[c.key] = -1; save(); i++; render(); });
+        $("#fcYes").addEventListener("click", () => { store.srs[c.key] = Math.min(3, (store.srs[c.key] || 0) + 1); save(); graded[i] = true; i++; render(); });
+        $("#fcNo").addEventListener("click", () => { store.srs[c.key] = -1; save(); graded[i] = false; i++; render(); });
+        $("#fcPrev").addEventListener("click", () => { if (i > 0) { i--; render(); } });
+        $("#fcNext").addEventListener("click", () => { i++; render(); });
         if (!reverse) speakIf(c.kana || c.jp);
       };
+      area._nav = dir => { if (i >= deck.length) return; if (dir < 0 && i > 0) { i--; render(); } else if (dir > 0) { i++; render(); } };
       render();
     }
+    const onKey = e => { const area = $("#fcArea"); if (!area || !area._nav || e.target.matches("input,select,textarea")) return; if (e.key === "ArrowLeft") area._nav(-1); else if (e.key === "ArrowRight") area._nav(1); else if (e.key === " ") { const fc = $("#fc"); if (fc) { e.preventDefault(); fc.click(); } } };
+    document.addEventListener("keydown", onKey); onLeave(() => document.removeEventListener("keydown", onKey));
     start();
   }
   const speakIf = t => { if (ttsEnabled) speak(t); };
