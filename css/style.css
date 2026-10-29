@@ -271,6 +271,14 @@ input::placeholder{color:var(--faint)}
 .flash-nav span{text-align:center;flex:1}
 .flash-nav button[disabled]{opacity:.4;cursor:default}
 
+/* ---------- Dịch câu ---------- */
+.tr-input{width:100%;margin-top:12px;padding:12px 14px;border:1px solid var(--control);border-radius:var(--radius-control);background:var(--surface);resize:vertical;min-height:120px;line-height:1.6}
+.tr-input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.tr-text{font-size:1.15rem;line-height:1.7;white-space:normal}
+.tr-reading{line-height:1.6}
+.tr-words{display:grid;gap:8px}
+.tr-words .result{margin:0}
+
 /* ---------- SRS ---------- */
 .srs-controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:16px}
 .srs-btn{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:90px;padding:10px 16px;border-radius:var(--radius-control);border:1px solid var(--control);background:var(--surface);font-weight:500;cursor:pointer;transition:transform var(--t-press) var(--ease-out),background-color var(--t-hover) ease}

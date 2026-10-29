@@ -43,12 +43,14 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
   const quotaUsed = () => +(localStorage.getItem(quotaKey()) || 0);
   const quotaLeft = () => Math.max(0, DAILY_LIMIT - quotaUsed());
 
-  let modelPromise = null, appCheck = null;
-  function model() {
-    if (modelPromise) return modelPromise;
-    modelPromise = (async () => {
+  let aiPromise = null, appCheck = null;
+  const modelCache = new Map();
+  /* Khởi tạo Firebase AI + App Check một lần, dùng chung cho Hỏi AI và Dịch */
+  function aiCore() {
+    if (aiPromise) return aiPromise;
+    aiPromise = (async () => {
       const cfg = await AUTH.config();
-      if (!cfg) throw new Error("Tính năng Hỏi AI cần cấu hình Firebase (trang chưa chạy trên Firebase Hosting hoặc thiếu js/config.js).");
+      if (!cfg) throw new Error("Tính năng AI cần cấu hình Firebase (trang chưa chạy trên Firebase Hosting hoặc thiếu js/config.js).");
       const base = `https://www.gstatic.com/firebasejs/${SDK_VERSION}/`;
       const key = await siteKey();
       const [appMod, aiMod, acMod] = await Promise.all([import(base + "firebase-app.js"), import(base + "firebase-ai.js"), import(base + "firebase-app-check.js")]);
@@ -58,11 +60,33 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
         appCheck = acMod.initializeAppCheck(app, { provider: new acMod.ReCaptchaEnterpriseProvider(key), isTokenAutoRefreshEnabled: true });
       }
       const ai = aiMod.getAI(app, { backend: new aiMod.GoogleAIBackend(), useLimitedUseAppCheckTokens: true }); // token dùng một lần: khớp chế độ Replay protection đã Enforce
-      const mk = name => aiMod.getGenerativeModel(ai, { model: name, systemInstruction: SYSTEM, generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens: 1500 } });
-      return { main: mk(MODEL), lite: mk(MODEL_FALLBACK) };
+      return { ai, aiMod };
     })();
-    modelPromise.catch(() => { modelPromise = null; });
-    return modelPromise;
+    aiPromise.catch(() => { aiPromise = null; });
+    return aiPromise;
+  }
+  async function model(system = SYSTEM, maxOutputTokens = 1500) {
+    if (modelCache.has(system)) return modelCache.get(system);
+    const { ai, aiMod } = await aiCore();
+    const mk = name => aiMod.getGenerativeModel(ai, { model: name, systemInstruction: system, generationConfig: { responseMimeType: "application/json", temperature: 0.2, maxOutputTokens } });
+    const m = { main: mk(MODEL), lite: mk(MODEL_FALLBACK) };
+    modelCache.set(system, m);
+    return m;
+  }
+  const withTimeout = p => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("timeout")), TIMEOUT_MS); })]).finally(() => clearTimeout(t)); };
+  /* Gọi model chính, rơi về model nhẹ khi quá hạn/quá tải; đổi lỗi kỹ thuật thành thông điệp tiếng Việt */
+  async function generate(m, prompt) {
+    try {
+      try { return await withTimeout(m.main.generateContent(prompt)); }
+      catch (e1) { if (!/timeout|429|503|quota|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded/i.test(String(e1 && e1.message))) throw e1; return await withTimeout(m.lite.generateContent(prompt)); }
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg)) throw new Error("Gemini đã hết hạn mức miễn phí trong hôm nay hoặc đang quá tải. Vui lòng thử lại sau (hạn mức làm mới hằng ngày).");
+      if (/403|PERMISSION_DENIED|not enabled|api-not-enabled|requires the Firebase AI API|API has not been used/i.test(msg)) throw new Error("Firebase AI Logic chưa được bật cho dự án này (Firebase Console › AI Logic › Get started).");
+      if (/app check|appcheck|401/i.test(msg)) throw new Error("App Check từ chối yêu cầu. Kiểm tra khoá reCAPTCHA hoặc đăng ký token gỡ lỗi.");
+      if (/timeout/i.test(msg)) throw new Error("AI phản hồi quá chậm, vui lòng thử lại.");
+      throw new Error("Không gọi được AI: " + msg.slice(0, 160));
+    }
   }
 
   function parse(text) {
@@ -103,21 +127,7 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
     if (hit) return { ...hit, fromCache: true };
     if (quotaLeft() <= 0) throw new Error(`Bạn đã dùng hết ${DAILY_LIMIT} lượt hỏi AI hôm nay. Mai hỏi tiếp nhé.`);
     const m = await model();
-    const withTimeout = p => { let t; return Promise.race([p, new Promise((_, rej) => { t = setTimeout(() => rej(new Error("timeout")), TIMEOUT_MS); })]).finally(() => clearTimeout(t)); };
-    const prompt = `Tra từ: ${String(q).trim()}`;
-    let res;
-    try {
-      try { res = await withTimeout(m.main.generateContent(prompt)); }
-      catch (e1) { if (!/timeout|429|503|quota|RESOURCE_EXHAUSTED|UNAVAILABLE|overloaded/i.test(String(e1 && e1.message))) throw e1; res = await withTimeout(m.lite.generateContent(prompt)); }
-    }
-    catch (e) {
-      const msg = String(e && e.message || e);
-      if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg)) throw new Error("Gemini đã hết hạn mức miễn phí trong hôm nay hoặc đang quá tải. Vui lòng thử lại sau (hạn mức làm mới hằng ngày).");
-      if (/403|PERMISSION_DENIED|not enabled|api-not-enabled|requires the Firebase AI API|API has not been used/i.test(msg)) throw new Error("Firebase AI Logic chưa được bật cho dự án này (Firebase Console › AI Logic › Get started).");
-      if (/app check|appcheck|401/i.test(msg)) throw new Error("App Check từ chối yêu cầu. Kiểm tra khoá reCAPTCHA hoặc đăng ký token gỡ lỗi.");
-      if (/timeout/i.test(msg)) throw new Error("AI phản hồi quá chậm, vui lòng thử lại.");
-      throw new Error("Không gọi được AI: " + msg.slice(0, 160));
-    }
+    const res = await generate(m, `Tra từ: ${String(q).trim()}`);
     let data; try { data = parse(res.response.text()); } catch { throw new Error("AI trả lời sai định dạng, vui lòng thử lại."); }
     localStorage.setItem(quotaKey(), String(quotaUsed() + 1));
     const id = await keyOf(q);
@@ -126,5 +136,45 @@ Tối đa 4 mục, ưu tiên từ thông dụng nhất; mỗi mục 2 ví dụ. 
     return { ...data, fromCache: false };
   }
 
-  window.AI = { lookup, cached, quotaLeft, DAILY_LIMIT, MODEL, SYSTEM, enabled: () => true, appCheck: () => appCheck };
+  /* ---------- Dịch câu / đoạn văn Nhật ⇄ Việt ---------- */
+  const TR_LIMIT = 40, TR_MAX_CHARS = 1500, TR_CACHE_KEY = "marugoto-tr-cache-v1";
+  const TR_SYSTEM = `Bạn là người dịch Nhật–Việt cho người Việt học tiếng Nhật trình độ sơ–trung cấp.
+Người dùng gửi một câu hoặc đoạn văn bằng tiếng Nhật hoặc tiếng Việt. Hãy dịch sang ngôn ngữ còn lại (nếu người dùng chỉ định chiều dịch thì theo đó).
+Chỉ trả về JSON thuần, không markdown, đúng dạng:
+{"src": "ja" hoặc "vi", "translation": "bản dịch tự nhiên, giữ nguyên xuống dòng", "reading": "nếu văn bản tiếng Nhật (đầu vào hoặc bản dịch) thì viết lại toàn bộ bằng hiragana/katakana, có dấu cách giữa các từ; nếu không có thì chuỗi rỗng", "words": [{"jp": "từ/cụm tiếng Nhật đáng chú ý", "kana": "cách đọc", "vi": "nghĩa trong ngữ cảnh"}], "grammar": [{"pattern": "mẫu ngữ pháp xuất hiện", "vi": "giải thích ngắn gọn"}], "note": "ghi chú sắc thái, văn phong, cách dùng; rỗng nếu không có"}
+words tối đa 12 mục theo thứ tự xuất hiện, bỏ trợ từ đơn lẻ; grammar tối đa 5 mục. Dịch sát nghĩa nhưng tự nhiên; với tiếng Nhật ưu tiên thể lịch sự (です/ます) trừ khi văn bản gốc là thể thường.`;
+  const trQuotaKey = () => "marugoto-tr-quota-" + new Date().toISOString().slice(0, 10);
+  const trQuotaUsed = () => +(localStorage.getItem(trQuotaKey()) || 0);
+  const trQuotaLeft = () => Math.max(0, TR_LIMIT - trQuotaUsed());
+  function parseTr(text) {
+    const t = String(text || "").trim().replace(/^```(?:json)?\s*/i, "").replace(/```\s*$/, "");
+    const j = JSON.parse(t);
+    if (!j || typeof j !== "object" || typeof j.translation !== "string") throw new Error("bad shape");
+    const arr = x => (Array.isArray(x) ? x : []);
+    return {
+      src: j.src === "vi" ? "vi" : "ja", translation: j.translation.trim(), reading: String(j.reading || "").trim(), note: String(j.note || "").trim(),
+      words: arr(j.words).slice(0, 12).map(w => ({ jp: String(w.jp || ""), kana: String(w.kana || ""), vi: String(w.vi || "") })).filter(w => w.jp && w.vi),
+      grammar: arr(j.grammar).slice(0, 5).map(g => ({ pattern: String(g.pattern || ""), vi: String(g.vi || "") })).filter(g => g.pattern)
+    };
+  }
+  async function translate(text, dir = "auto") {
+    text = String(text || "").trim();
+    if (!text) throw new Error("Hãy nhập câu cần dịch.");
+    if (text.length > TR_MAX_CHARS) throw new Error(`Văn bản quá dài (tối đa ${TR_MAX_CHARS} ký tự).`);
+    const id = await keyOf(dir + "|" + text);
+    const c = (() => { try { return JSON.parse(localStorage.getItem(TR_CACHE_KEY) || "{}"); } catch { return {}; } })();
+    if (c[id]) return { ...c[id].data, fromCache: true };
+    if (trQuotaLeft() <= 0) throw new Error(`Bạn đã dùng hết ${TR_LIMIT} lượt dịch hôm nay. Mai dịch tiếp nhé.`);
+    const m = await model(TR_SYSTEM, 2500);
+    const hint = dir === "ja-vi" ? "Dịch từ tiếng Nhật sang tiếng Việt." : dir === "vi-ja" ? "Dịch từ tiếng Việt sang tiếng Nhật." : "Tự nhận diện ngôn ngữ rồi dịch sang ngôn ngữ còn lại.";
+    const res = await generate(m, `${hint}\n\nVăn bản:\n${text}`);
+    let data; try { data = parseTr(res.response.text()); } catch { throw new Error("AI trả lời sai định dạng, vui lòng thử lại."); }
+    localStorage.setItem(trQuotaKey(), String(trQuotaUsed() + 1));
+    c[id] = { t: Date.now(), data };
+    const keys = Object.keys(c); if (keys.length > 200) keys.sort((a, b) => c[a].t - c[b].t).slice(0, keys.length - 200).forEach(k => delete c[k]);
+    try { localStorage.setItem(TR_CACHE_KEY, JSON.stringify(c)); } catch { /* đầy bộ nhớ */ }
+    return { ...data, fromCache: false };
+  }
+
+  window.AI = { lookup, cached, quotaLeft, DAILY_LIMIT, MODEL, SYSTEM, translate, trQuotaLeft, TR_LIMIT, TR_MAX_CHARS, enabled: () => true, appCheck: () => appCheck };
 })();

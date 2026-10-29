@@ -127,7 +127,7 @@
   /* ---------------- Router ---------------- */
   const view = $("#view");
   const routes = {
-    "": home, home, course, level, lesson, kana, kanji, flashcards, quiz, srs: srsReview, search, progress, vocab: vocabPage, login: loginPage, grammar: grammarPage, write: writePage, resources
+    "": home, home, course, level, lesson, kana, kanji, flashcards, quiz, srs: srsReview, search, progress, vocab: vocabPage, login: loginPage, grammar: grammarPage, write: writePage, resources, translate: translatePage
   };
 
   /* =====================================================================
@@ -1434,6 +1434,60 @@
       try { const data = await AI.lookup(q); if ($("#aiAsk") !== btn) return; btn.remove(); renderAI(q, data); }
       catch (e) { if ($("#aiAsk") !== btn) return; btn.disabled = false; btn.textContent = "Hỏi AI"; const out = $("#aiOut"); if (out) out.innerHTML = `<div class="empty mt-4">${esc(e.message)}</div>`; }
     });
+  }
+
+  /* =====================================================================
+     DỊCH CÂU (Gemini qua Firebase AI Logic)
+     ===================================================================== */
+  const TR_DRAFT_KEY = "marugoto-tr-draft";
+  async function translatePage() {
+    setTitle("Dịch");
+    if (!(await needScripts([SCRIPTS.ai]).catch(() => false))) { view.innerHTML = `<div class="card empty">Không tải được mô-đun AI. Kiểm tra kết nối mạng.</div>`; return; }
+    const draft = (() => { try { return JSON.parse(sessionStorage.getItem(TR_DRAFT_KEY) || "null"); } catch { return null; } })() || { text: "", dir: "auto" };
+    const dirs = [["auto", "Tự nhận diện"], ["ja-vi", "Nhật → Việt"], ["vi-ja", "Việt → Nhật"]];
+    view.innerHTML = `
+      <div class="page-head"><h1>Dịch câu</h1><p>Dán câu hoặc đoạn văn tiếng Nhật hay tiếng Việt. Gemini dịch kèm cách đọc, từ vựng và ngữ pháp trong câu. Miễn phí, cần đăng nhập tài khoản đám mây.</p></div>
+      <div class="card">
+        <div class="chips" id="trDirs">${dirs.map(([id, label]) => `<button class="chip ${id === draft.dir ? "active" : ""}" data-dir="${id}">${label}</button>`).join("")}</div>
+        <textarea id="trText" class="tr-input" rows="5" maxlength="${AI.TR_MAX_CHARS}" placeholder="Ví dụ: 昨日のテストが良くなかったから、気分が悪いです。&#10;hoặc: Ngày mai ở trường có đại hội thể thao đấy." spellcheck="false">${esc(draft.text)}</textarea>
+        <div class="row between mt-3" style="gap:8px;flex-wrap:wrap">
+          <span class="small muted"><span id="trCount">${draft.text.length}</span>/${AI.TR_MAX_CHARS} ký tự · Hôm nay còn <span id="trQuota">${AI.trQuotaLeft()}</span>/${AI.TR_LIMIT} lượt · Ctrl+Enter để dịch</span>
+          <span class="row" style="gap:8px"><button class="btn btn-ghost btn-sm" id="trClear">Xoá</button><button class="btn btn-primary" id="trGo">Dịch</button></span>
+        </div>
+      </div>
+      <div id="trOut"></div>`;
+    const ta = $("#trText"), out = $("#trOut"), go = $("#trGo");
+    let dir = draft.dir;
+    const saveDraft = () => sessionStorage.setItem(TR_DRAFT_KEY, JSON.stringify({ text: ta.value, dir }));
+    $("#trDirs").addEventListener("click", e => { const b = e.target.closest("[data-dir]"); if (!b) return; dir = b.dataset.dir; $$("#trDirs .chip").forEach(c => c.classList.toggle("active", c === b)); saveDraft(); });
+    ta.addEventListener("input", () => { $("#trCount").textContent = ta.value.length; saveDraft(); });
+    ta.addEventListener("keydown", e => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go.click(); } });
+    $("#trClear").addEventListener("click", () => { ta.value = ""; out.innerHTML = ""; $("#trCount").textContent = "0"; saveDraft(); ta.focus(); });
+    go.addEventListener("click", async () => {
+      const text = ta.value.trim(); if (!text) { ta.focus(); return; }
+      if (!AUTH.cloudUser()) { toast("Đăng nhập bằng email hoặc Google để dùng Dịch"); location.hash = "#/login"; return; }
+      go.disabled = true; go.textContent = "Đang dịch…"; out.innerHTML = spinnerCard("Gemini đang dịch…");
+      try { const data = await AI.translate(text, dir); if ($("#trGo") !== go) return; renderTranslation(text, data); }
+      catch (e) { if ($("#trGo") !== go) return; out.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }
+      finally { if ($("#trGo") === go) { go.disabled = false; go.textContent = "Dịch"; $("#trQuota").textContent = AI.trQuotaLeft(); } }
+    });
+    if (!draft.text) ta.focus();
+  }
+  function renderTranslation(text, d) {
+    const out = $("#trOut"); if (!out) return;
+    const jaText = d.src === "ja" ? text : d.translation;
+    const lines = s => esc(s).replace(/\n/g, "<br>");
+    out.innerHTML = `
+      <div class="card tr-result">
+        <div class="row between" style="gap:8px;align-items:flex-start"><span class="tag">${d.src === "ja" ? "Nhật → Việt" : "Việt → Nhật"}</span><span class="row" style="gap:6px">${spk(jaText)}<button class="btn btn-ghost btn-sm" id="trCopy">Chép</button></span></div>
+        <div class="tr-text ${d.src === "ja" ? "" : "jp"} mt-3">${lines(d.translation)}</div>
+        ${d.reading ? `<div class="tr-reading small muted mt-2">${lines(d.reading)}</div>` : ""}
+        ${d.note ? `<div class="small muted mt-3">${esc(d.note)}</div>` : ""}
+      </div>
+      ${d.words.length ? `<div class="card"><h2>Từ vựng trong câu</h2><div class="tr-words">${d.words.map(w => `<div class="result"><div class="r-jp">${esc(w.jp)}<small>${esc(w.kana && w.kana !== w.jp ? w.kana : "")}</small></div><div class="r-vi">${esc(w.vi)}</div>${spk(w.kana || w.jp)}</div>`).join("")}</div></div>` : ""}
+      ${d.grammar.length ? `<div class="card"><h2>Ngữ pháp trong câu</h2>${d.grammar.map(g => `<div class="gram"><b class="jp">${esc(g.pattern)}</b><div class="small">${esc(g.vi)}</div></div>`).join("")}</div>` : ""}
+      <p class="small muted">${d.fromCache ? "Kết quả đã lưu từ lần dịch trước." : "Dịch bởi Gemini."} AI có thể sai, hãy đối chiếu khi cần.</p>`;
+    $("#trCopy").addEventListener("click", async () => { try { await navigator.clipboard.writeText(d.translation); toast("Đã chép bản dịch"); } catch { toast("Không chép được"); } });
   }
 
   /* =====================================================================
